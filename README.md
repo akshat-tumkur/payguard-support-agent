@@ -1,0 +1,61 @@
+# Guarded Payment Support Agent
+
+A portfolio project for exploring tool-using AI with strong safety boundaries. The current starter is a local FastAPI service backed by a mock payment provider. It cannot connect to a real payment account or move real money.
+
+## What it does
+
+1. Accepts a support message.
+2. Turns a small set of supported requests into a typed action proposal.
+3. Checks that proposal with ordinary Python policy rules.
+4. Automatically runs safe read-only actions; holds refunds for human approval.
+5. Records decisions and tool calls in a local SQLite audit log.
+
+The current intent parser is deliberately deterministic so the first slice is easy to inspect. An LLM can be added later to propose actions, while the policy engine remains authoritative.
+
+## Run locally
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Open `http://127.0.0.1:8000/docs` for the interactive API page.
+
+## Example
+
+```bash
+curl -X POST http://127.0.0.1:8000/support/messages \\
+  -H 'Content-Type: application/json' \\
+  -d '{"customer_id":"demo-customer","message":"Can you check my subscription status?"}'
+```
+
+Try a refund request next. It is created as pending approval and does not execute until a reviewer approves it.
+
+```bash
+curl -X POST http://127.0.0.1:8000/support/messages \\
+  -H 'Content-Type: application/json' \\
+  -d '{"customer_id":"demo-customer","message":"Please refund $25 for order-demo-01"}'
+```
+
+Copy the returned `case_id`, then approve the simulated refund:
+
+```bash
+curl -X POST http://127.0.0.1:8000/approvals/CASE_ID/approve \\
+  -H 'Content-Type: application/json' \\
+  -d '{"reviewer":"demo-reviewer","decision_note":"Approved for the local demo"}'
+```
+
+View the append-only event history at `GET /cases/CASE_ID/audit`.
+
+## Safety boundary
+
+- All provider data is fake and held in memory.
+- There is no payment SDK, live key, card data, or real customer information.
+- The API rejects unknown action types and malformed amounts.
+- Refunds always require a reviewer in this starter.
+- The audit table is append-only through the application code.
+
+This is a learning prototype, not a production payment system.
