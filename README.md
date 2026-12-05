@@ -40,8 +40,11 @@ Open `http://127.0.0.1:8000/docs` for the interactive API page.
 
 ## Example
 
+Pass the same `Idempotency-Key` when retrying the same request. The API returns the original response instead of opening another case. Reusing that key with a different request body returns `409 Conflict`.
+
 ```bash
 curl -X POST http://127.0.0.1:8000/support/messages \
+  -H 'Idempotency-Key: demo-subscription-check-001' \
   -H 'Content-Type: application/json' \
   -d '{"customer_id":"demo-customer","message":"Can you check my subscription status?"}'
 ```

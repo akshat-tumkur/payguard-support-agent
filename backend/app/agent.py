@@ -29,8 +29,8 @@ def propose_action(request: SupportMessage) -> ProposedAction | None:
     return None
 
 
-def handle_message(request: SupportMessage) -> SupportResponse:
-    case_id = str(uuid4())
+def handle_message(request: SupportMessage, case_id: str | None = None) -> SupportResponse:
+    case_id = case_id or str(uuid4())
     audit.record(case_id, "message_received", {"customer_id": request.customer_id, "message": request.message})
     action = propose_action(request)
     if action is None:

@@ -1,7 +1,8 @@
+import json
 import sqlite3
 from pathlib import Path
 from typing import Any
-import json
+from uuid import uuid4
 
 
 DB_PATH = Path(__file__).resolve().parent.parent / "agent.db"
@@ -27,6 +28,57 @@ def initialize() -> None:
             action_json TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending'
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS idempotency_records (
+            idempotency_key TEXT PRIMARY KEY,
+            request_hash TEXT NOT NULL,
+            case_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            response_json TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+
+
+def claim_idempotency(idempotency_key: str, request_hash: str) -> dict[str, Any]:
+    """Atomically reserve a key, or return the existing request state."""
+    with _connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT request_hash, case_id, status, response_json FROM idempotency_records WHERE idempotency_key = ?",
+            (idempotency_key,),
+        ).fetchone()
+        if row:
+            if row["request_hash"] != request_hash:
+                return {"status": "conflict", "case_id": row["case_id"]}
+            if row["status"] == "completed":
+                return {
+                    "status": "replay",
+                    "case_id": row["case_id"],
+                    "response": json.loads(row["response_json"]),
+                }
+            return {"status": row["status"], "case_id": row["case_id"]}
+
+        case_id = str(uuid4())
+        db.execute(
+            "INSERT INTO idempotency_records (idempotency_key, request_hash, case_id, status) VALUES (?, ?, ?, 'processing')",
+            (idempotency_key, request_hash, case_id),
+        )
+        return {"status": "new", "case_id": case_id}
+
+
+def complete_idempotency(idempotency_key: str, response: dict[str, Any]) -> None:
+    with _connect() as db:
+        db.execute(
+            "UPDATE idempotency_records SET status = 'completed', response_json = ? WHERE idempotency_key = ?",
+            (json.dumps(response, sort_keys=True), idempotency_key),
+        )
+
+
+def fail_idempotency(idempotency_key: str) -> None:
+    with _connect() as db:
+        db.execute(
+            "UPDATE idempotency_records SET status = 'failed' WHERE idempotency_key = ? AND status = 'processing'",
+            (idempotency_key,),
+        )
 
 
 def record(case_id: str, event_type: str, details: dict[str, Any]) -> None:

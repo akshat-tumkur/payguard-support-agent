@@ -22,5 +22,6 @@ Dates are targets for the build sequence. Commit each real, reviewable slice as 
 ## Current status
 
 - **Done:** Initial FastAPI, policy, mock-provider, approval, and audit-log scaffold.
-- **Next:** Add request idempotency so a network retry cannot create a second case or payment action.
+- **Done:** Request idempotency reserves a key atomically, replays completed responses, and rejects key reuse with a different request body.
+- **Next:** Expand supported actions and their explicit policy rules.
 - **Not added yet:** LLM integration, web interface, and measured evaluation results.

@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+import hashlib
+import json
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 
 from app import audit
 from app.agent import approve_refund, handle_message
@@ -27,8 +29,55 @@ def health() -> dict[str, str]:
 
 
 @app.post("/support/messages", response_model=SupportResponse)
-def support_message(request: SupportMessage) -> SupportResponse:
-    return handle_message(request)
+def support_message(
+    request: SupportMessage,
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=128,
+    ),
+) -> SupportResponse:
+    case_id = None
+    if idempotency_key is not None:
+        idempotency_key = idempotency_key.strip()
+        if not idempotency_key:
+            raise HTTPException(status_code=422, detail="Idempotency-Key cannot be blank.")
+
+        request_body = json.dumps(request.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        request_hash = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
+        claim = audit.claim_idempotency(idempotency_key, request_hash)
+
+        if claim["status"] == "replay":
+            audit.record(claim["case_id"], "idempotency_replayed", {})
+            return SupportResponse.model_validate(claim["response"])
+        if claim["status"] == "conflict":
+            raise HTTPException(
+                status_code=409,
+                detail="This Idempotency-Key was already used with a different request body.",
+            )
+        if claim["status"] == "processing":
+            raise HTTPException(
+                status_code=409,
+                detail="This request is already being processed. Retry with the same key.",
+            )
+        if claim["status"] == "failed":
+            raise HTTPException(
+                status_code=409,
+                detail="The earlier attempt did not finish. Check its case audit before trying again.",
+            )
+        case_id = claim["case_id"]
+
+    try:
+        response = handle_message(request, case_id=case_id)
+    except Exception:
+        if idempotency_key is not None:
+            audit.fail_idempotency(idempotency_key)
+        raise
+
+    if idempotency_key is not None:
+        audit.complete_idempotency(idempotency_key, response.model_dump(mode="json"))
+    return response
 
 
 @app.post("/approvals/{case_id}/approve")
