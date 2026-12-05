@@ -17,7 +17,7 @@ The current intent parser is deliberately deterministic so the first slice is ea
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
@@ -27,24 +27,24 @@ Open `http://127.0.0.1:8000/docs` for the interactive API page.
 ## Example
 
 ```bash
-curl -X POST http://127.0.0.1:8000/support/messages \\
-  -H 'Content-Type: application/json' \\
+curl -X POST http://127.0.0.1:8000/support/messages \
+  -H 'Content-Type: application/json' \
   -d '{"customer_id":"demo-customer","message":"Can you check my subscription status?"}'
 ```
 
 Try a refund request next. It is created as pending approval and does not execute until a reviewer approves it.
 
 ```bash
-curl -X POST http://127.0.0.1:8000/support/messages \\
-  -H 'Content-Type: application/json' \\
+curl -X POST http://127.0.0.1:8000/support/messages \
+  -H 'Content-Type: application/json' \
   -d '{"customer_id":"demo-customer","message":"Please refund $25 for order-demo-01"}'
 ```
 
 Copy the returned `case_id`, then approve the simulated refund:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/approvals/CASE_ID/approve \\
-  -H 'Content-Type: application/json' \\
+curl -X POST http://127.0.0.1:8000/approvals/CASE_ID/approve \
+  -H 'Content-Type: application/json' \
   -d '{"reviewer":"demo-reviewer","decision_note":"Approved for the local demo"}'
 ```
 
