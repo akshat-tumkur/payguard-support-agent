@@ -14,10 +14,24 @@ The current intent parser is deliberately deterministic so the first slice is ea
 
 ## Run locally
 
+From the project root, open a terminal and run the commands for your operating system.
+
+### Windows PowerShell
+
 ```bash
 cd backend
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+### macOS / Linux
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
