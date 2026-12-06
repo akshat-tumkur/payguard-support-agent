@@ -1,31 +1,52 @@
 import json
 import re
+from decimal import Decimal
 from uuid import uuid4
 
 from app import audit, mock_provider
 from app.policy import check_action
-from app.schemas import ActionType, ProposedAction, SupportMessage, SupportResponse
+from app.schemas import (
+    DISPUTE_REFERENCE,
+    MAX_REFUND_CENTS,
+    ORDER_REFERENCE,
+    ActionType,
+    ProposedAction,
+    SupportMessage,
+    SupportResponse,
+)
+
+USD_AMOUNT = re.compile(r"(?<![\w$+-])\$\s*([0-9]{1,4}(?:\.[0-9]{1,2})?)(?!\w|[.,][0-9])")
+
+
+def refund_amount_cents(text: str) -> int | None:
+    matches = USD_AMOUNT.findall(text)
+    if text.count("$") != 1 or len(matches) != 1 or re.search(r"[+-]\s*\$", text):
+        return None
+    cents = int(Decimal(matches[0]) * 100)
+    return cents if 1 <= cents <= MAX_REFUND_CENTS else None
 
 
 def propose_action(request: SupportMessage) -> ProposedAction | None:
     """Small deterministic intent parser; a future LLM may propose typed actions here."""
     text = request.message.lower()
-    if "subscription" in text and any(word in text for word in ("status", "active", "renew")):
+    has_subscription = bool(re.search(r"\bsubscription\b", text))
+    has_dispute = bool(re.search(r"\bdispute\b", text))
+    has_refund = bool(re.search(r"\brefund\b", text))
+    if sum((has_subscription, has_dispute, has_refund)) != 1:
+        return None
+    if has_subscription and re.search(r"\b(?:status|active|renew\w*)\b", text):
         return ProposedAction(action_type=ActionType.SUBSCRIPTION_STATUS, customer_id=request.customer_id)
-    if "dispute" in text:
-        match = re.search(r"case[- ]?[a-z0-9-]+", text, flags=re.IGNORECASE)
-        reference = match.group(0).replace(" ", "-") if match else "case-demo-01"
+    if has_dispute:
+        references = DISPUTE_REFERENCE.findall(text)
+        reference = references[0] if len(references) == 1 else None
         return ProposedAction(action_type=ActionType.DISPUTE_STATUS, customer_id=request.customer_id, reference_id=reference)
-    if "refund" in text:
-        order_match = re.search(r"order[- ]?[a-z0-9-]+", text, flags=re.IGNORECASE)
-        amount_match = re.search(r"\$\s*(\d+(?:\.\d{1,2})?)", text)
-        order_id = order_match.group(0).replace(" ", "-") if order_match else None
-        amount_cents = round(float(amount_match.group(1)) * 100) if amount_match else None
+    if has_refund:
+        references = ORDER_REFERENCE.findall(text)
         return ProposedAction(
             action_type=ActionType.REFUND,
             customer_id=request.customer_id,
-            reference_id=order_id,
-            amount_cents=amount_cents,
+            reference_id=references[0] if len(references) == 1 else None,
+            amount_cents=refund_amount_cents(text),
         )
     return None
 

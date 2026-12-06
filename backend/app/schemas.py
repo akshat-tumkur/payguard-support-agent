@@ -1,6 +1,11 @@
+import re
 from enum import Enum
 
 from pydantic import BaseModel, Field
+
+ORDER_REFERENCE = re.compile(r"\border-[a-z0-9]+(?:-[a-z0-9]+)*\b")
+DISPUTE_REFERENCE = re.compile(r"\bcase-[a-z0-9]+(?:-[a-z0-9]+)*\b")
+MAX_REFUND_CENTS = 100_000
 
 
 class ActionType(str, Enum):
@@ -18,7 +23,7 @@ class ProposedAction(BaseModel):
     action_type: ActionType
     customer_id: str
     reference_id: str | None = None
-    amount_cents: int | None = Field(default=None, ge=1, le=100_000)
+    amount_cents: int | None = Field(default=None, strict=True, ge=1, le=MAX_REFUND_CENTS)
 
 
 class SupportResponse(BaseModel):
