@@ -67,9 +67,11 @@ curl -X POST http://127.0.0.1:8000/approvals/CASE_ID/approve \
 
 View the append-only event history at `GET /cases/CASE_ID/audit`.
 
+If the approval response gets lost, repeat the approval request with the same case ID to retrieve the saved result. SQLite commits the simulated refund, final approval status, and audit events together. The demo allows one simulated refund per order, even if two different cases request it.
+
 ## Safety boundary
 
-- All provider data is fake and held in memory.
+- All provider data is fake. Simulated refunds are stored in local SQLite so restarting the server preserves them.
 - There is no payment SDK, live key, card data, or real customer information.
 - The API rejects unknown action types and malformed amounts.
 - Refunds always require a reviewer in this starter.

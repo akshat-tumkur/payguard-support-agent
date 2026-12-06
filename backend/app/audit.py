@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -36,6 +37,17 @@ def initialize() -> None:
             response_json TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS simulated_refunds (
+            order_id TEXT PRIMARY KEY,
+            amount_cents INTEGER NOT NULL
+        )""")
+        db.execute("""INSERT OR IGNORE INTO simulated_refunds (order_id, amount_cents)
+            SELECT json_extract(p.action_json, '$.reference_id'),
+                   json_extract(e.details_json, '$.result.amount_cents')
+            FROM pending_approvals p JOIN audit_events e ON p.case_id = e.case_id
+            WHERE e.event_type = 'mock_refund_result'
+            AND json_extract(e.details_json, '$.result.status') = 'simulated_refund_complete'
+        """)
 
 
 def claim_idempotency(idempotency_key: str, request_hash: str) -> dict[str, Any]:
@@ -83,10 +95,14 @@ def fail_idempotency(idempotency_key: str) -> None:
 
 def record(case_id: str, event_type: str, details: dict[str, Any]) -> None:
     with _connect() as db:
-        db.execute(
-            "INSERT INTO audit_events (case_id, event_type, details_json) VALUES (?, ?, ?)",
-            (case_id, event_type, json.dumps(details, sort_keys=True)),
-        )
+        insert_event(db, case_id, event_type, details)
+
+
+def insert_event(db: sqlite3.Connection, case_id: str, event_type: str, details: dict[str, Any]) -> None:
+    db.execute(
+        "INSERT INTO audit_events (case_id, event_type, details_json) VALUES (?, ?, ?)",
+        (case_id, event_type, json.dumps(details, sort_keys=True)),
+    )
 
 
 def create_approval(case_id: str, action: dict[str, Any]) -> None:
@@ -97,17 +113,34 @@ def create_approval(case_id: str, action: dict[str, Any]) -> None:
         )
 
 
-def get_approval(case_id: str) -> dict[str, Any] | None:
-    with _connect() as db:
-        row = db.execute("SELECT * FROM pending_approvals WHERE case_id = ?", (case_id,)).fetchone()
-    if row is None:
-        return None
-    return {"case_id": row["case_id"], "action": json.loads(row["action_json"]), "status": row["status"]}
+@contextmanager
+def approval_transaction():
+    with closing(_connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        yield db
 
 
-def set_approval_status(case_id: str, status: str) -> None:
-    with _connect() as db:
-        db.execute("UPDATE pending_approvals SET status = ? WHERE case_id = ?", (status, case_id))
+def get_approval(db: sqlite3.Connection, case_id: str) -> sqlite3.Row | None:
+    return db.execute("SELECT * FROM pending_approvals WHERE case_id = ?", (case_id,)).fetchone()
+
+
+def finish_approval(db: sqlite3.Connection, case_id: str, response: dict[str, Any]) -> None:
+    db.execute("UPDATE pending_approvals SET status = ? WHERE case_id = ?", (response["status"], case_id))
+    insert_event(db, case_id, "approval_completed", response)
+
+
+def approval_response(db: sqlite3.Connection, case_id: str, status: str) -> dict[str, Any]:
+    row = db.execute(
+        """SELECT event_type, details_json FROM audit_events
+        WHERE case_id = ? AND event_type IN ('approval_completed', 'mock_refund_result', 'mock_tool_blocked')
+        ORDER BY id DESC LIMIT 1""",
+        (case_id,),
+    ).fetchone()
+    if row and row["event_type"] == "approval_completed":
+        return json.loads(row["details_json"])
+    if row and row["event_type"] == "mock_refund_result":
+        return {"status": status, "result": json.loads(row["details_json"])["result"]}
+    return {"status": status, "message": "This case has already been decided."}
 
 
 def events_for(case_id: str) -> list[dict[str, Any]]:
