@@ -41,6 +41,10 @@ def initialize() -> None:
             order_id TEXT PRIMARY KEY,
             amount_cents INTEGER NOT NULL
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS simulated_subscription_plans (
+            customer_id TEXT PRIMARY KEY,
+            plan TEXT NOT NULL
+        )""")
         db.execute("""INSERT OR IGNORE INTO simulated_refunds (order_id, amount_cents)
             SELECT json_extract(p.action_json, '$.reference_id'),
                    json_extract(e.details_json, '$.result.amount_cents')
@@ -111,6 +115,12 @@ def create_approval(case_id: str, action: dict[str, Any]) -> None:
             "INSERT INTO pending_approvals (case_id, action_json) VALUES (?, ?)",
             (case_id, json.dumps(action, sort_keys=True)),
         )
+
+
+@contextmanager
+def read_connection():
+    with closing(_connect()) as db:
+        yield db
 
 
 @contextmanager

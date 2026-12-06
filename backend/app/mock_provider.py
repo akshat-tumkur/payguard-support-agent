@@ -2,6 +2,8 @@
 
 from sqlite3 import Connection
 
+from app.schemas import SubscriptionPlan
+
 SUBSCRIPTIONS = {
     "demo-customer": {"plan": "Starter", "status": "active", "renews_on": "2027-01-05"},
 }
@@ -13,12 +15,35 @@ ORDERS = {
 }
 
 
-def run_read_only(action_type: str, customer_id: str, reference_id: str | None) -> dict:
+def run_read_only(db: Connection, action_type: str, customer_id: str, reference_id: str | None) -> dict:
     if action_type == "subscription_status":
-        return SUBSCRIPTIONS.get(customer_id, {"status": "not_found"})
+        subscription = SUBSCRIPTIONS.get(customer_id)
+        if subscription is None:
+            return {"status": "not_found"}
+        row = db.execute(
+            "SELECT plan FROM simulated_subscription_plans WHERE customer_id = ?", (customer_id,)
+        ).fetchone()
+        return {**subscription, "plan": row["plan"] if row else subscription["plan"]}
     if action_type == "dispute_status":
+        if customer_id != "demo-customer":
+            return {"status": "not_found"}
         return DISPUTES.get(reference_id or "", {"status": "not_found"})
     raise ValueError("Only read-only actions can run without approval.")
+
+
+def change_subscription(db: Connection, customer_id: str, target_plan: SubscriptionPlan) -> dict:
+    subscription = run_read_only(db, "subscription_status", customer_id, None)
+    if subscription["status"] != "active":
+        return {"status": "rejected", "reason": "No active demo subscription for this customer."}
+    previous_plan = subscription["plan"]
+    if previous_plan == target_plan.value:
+        return {"status": "already_on_plan", "plan": previous_plan}
+    db.execute(
+        """INSERT INTO simulated_subscription_plans (customer_id, plan) VALUES (?, ?)
+        ON CONFLICT(customer_id) DO UPDATE SET plan = excluded.plan""",
+        (customer_id, target_plan.value),
+    )
+    return {"status": "simulated_subscription_change_complete", "previous_plan": previous_plan, "plan": target_plan.value}
 
 
 def execute_refund(db: Connection, reference_id: str, amount_cents: int, customer_id: str) -> dict:

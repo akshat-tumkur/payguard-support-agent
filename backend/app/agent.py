@@ -11,6 +11,7 @@ from app.schemas import (
     ORDER_REFERENCE,
     ActionType,
     ProposedAction,
+    SubscriptionPlan,
     SupportMessage,
     SupportResponse,
 )
@@ -34,8 +35,18 @@ def propose_action(request: SupportMessage) -> ProposedAction | None:
     has_refund = bool(re.search(r"\brefund\b", text))
     if sum((has_subscription, has_dispute, has_refund)) != 1:
         return None
-    if has_subscription and re.search(r"\b(?:status|active|renew\w*)\b", text):
-        return ProposedAction(action_type=ActionType.SUBSCRIPTION_STATUS, customer_id=request.customer_id)
+    if has_subscription:
+        if re.search(r"\b(?:change|switch|upgrade|downgrade)\b", text):
+            targets = re.findall(r"\bto\s+(?:the\s+)?(starter|pro)\b", text)
+            mentioned_plans = set(re.findall(r"\b(?:starter|pro)\b", text))
+            target_plan = SubscriptionPlan(targets[0].title()) if len(targets) == 1 and len(mentioned_plans) == 1 else None
+            return ProposedAction(
+                action_type=ActionType.SUBSCRIPTION_CHANGE,
+                customer_id=request.customer_id,
+                target_plan=target_plan,
+            )
+        if re.search(r"\b(?:status|active|renew\w*)\b", text):
+            return ProposedAction(action_type=ActionType.SUBSCRIPTION_STATUS, customer_id=request.customer_id)
     if has_dispute:
         references = DISPUTE_REFERENCE.findall(text)
         reference = references[0] if len(references) == 1 else None
@@ -60,7 +71,7 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
         return SupportResponse(
             case_id=case_id,
             status="needs_clarification",
-            message="I can check subscription status, check dispute status, or prepare a refund request. What would you like help with?",
+            message="Ask about a subscription or dispute, request a subscription change, or request a refund. Please choose one action.",
         )
 
     decision = check_action(action)
@@ -74,12 +85,13 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
         return SupportResponse(
             case_id=case_id,
             status="pending_approval",
-            message="I prepared the refund request. A human reviewer must approve it before the mock action runs.",
+            message="A human reviewer must approve this request before the simulated action runs.",
             action=action,
             policy_reason=decision.reason,
         )
 
-    result = mock_provider.run_read_only(action.action_type.value, action.customer_id, action.reference_id)
+    with audit.read_connection() as db:
+        result = mock_provider.run_read_only(db, action.action_type.value, action.customer_id, action.reference_id)
     audit.record(case_id, "mock_tool_executed", {"action": action.model_dump(mode="json"), "result": result})
     return SupportResponse(
         case_id=case_id,
@@ -91,7 +103,7 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
     )
 
 
-def approve_refund(case_id: str, reviewer: str, decision_note: str) -> dict:
+def approve_action(case_id: str, reviewer: str, decision_note: str) -> dict:
     with audit.approval_transaction() as db:
         approval = audit.get_approval(db, case_id)
         if approval is None:
@@ -107,11 +119,19 @@ def approve_refund(case_id: str, reviewer: str, decision_note: str) -> dict:
         if not decision.allowed or not decision.requires_approval:
             response = {"status": "rejected", "message": "Policy did not permit this action."}
             audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": decision.reason})
-        else:
+        elif action.action_type == ActionType.SUBSCRIPTION_CHANGE and action.target_plan is not None:
+            result = mock_provider.change_subscription(db, action.customer_id, action.target_plan)
+            status = "rejected" if result["status"] == "rejected" else "approved"
+            response = {"status": status, "result": result}
+            audit.insert_event(db, case_id, "mock_subscription_change_result", {"result": result})
+        elif action.action_type == ActionType.REFUND:
             result = mock_provider.execute_refund(db, action.reference_id or "", action.amount_cents or 0, action.customer_id)
             status = "approved" if result["status"] == "simulated_refund_complete" else "rejected"
             response = {"status": status, "result": result}
             audit.insert_event(db, case_id, "mock_refund_result", {"result": result})
+        else:
+            response = {"status": "rejected", "message": "This action cannot be executed through approvals."}
+            audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": response["message"]})
 
         audit.finish_approval(db, case_id, response)
         return response

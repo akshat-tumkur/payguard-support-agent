@@ -67,6 +67,10 @@ curl -X POST http://127.0.0.1:8000/approvals/CASE_ID/approve \
 
 View the append-only event history at `GET /cases/CASE_ID/audit`.
 
+For a subscription change, send `Switch my subscription to Pro` as `demo-customer`, then approve the returned case through the same approval endpoint. A subsequent `Check my subscription status` request with a fresh idempotency key shows the saved plan. The demo supports Starter and Pro.
+
+For dispute status, include one explicit reference such as `Check dispute case-demo-01`. For refunds, include one order reference and one USD amount (for example, `$25.00`). Requests that mention multiple action types ask for clarification.
+
 If the approval response gets lost, repeat the approval request with the same case ID to retrieve the saved result. SQLite commits the simulated refund, final approval status, and audit events together. The demo allows one simulated refund per order, even if two different cases request it.
 
 ## Safety boundary

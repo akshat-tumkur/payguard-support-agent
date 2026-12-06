@@ -10,8 +10,14 @@ MAX_REFUND_CENTS = 100_000
 
 class ActionType(str, Enum):
     SUBSCRIPTION_STATUS = "subscription_status"
+    SUBSCRIPTION_CHANGE = "subscription_change"
     DISPUTE_STATUS = "dispute_status"
     REFUND = "refund"
+
+
+class SubscriptionPlan(str, Enum):
+    STARTER = "Starter"
+    PRO = "Pro"
 
 
 class SupportMessage(BaseModel):
@@ -24,6 +30,7 @@ class ProposedAction(BaseModel):
     customer_id: str
     reference_id: str | None = None
     amount_cents: int | None = Field(default=None, strict=True, ge=1, le=MAX_REFUND_CENTS)
+    target_plan: SubscriptionPlan | None = None
 
 
 class SupportResponse(BaseModel):

@@ -5,7 +5,7 @@ import json
 from fastapi import FastAPI, Header, HTTPException
 
 from app import audit
-from app.agent import approve_refund, handle_message
+from app.agent import approve_action, handle_message
 from app.schemas import ApprovalRequest, SupportMessage, SupportResponse
 
 
@@ -82,7 +82,7 @@ def support_message(
 
 @app.post("/approvals/{case_id}/approve")
 def approve(case_id: str, request: ApprovalRequest) -> dict:
-    result = approve_refund(case_id, request.reviewer, request.decision_note)
+    result = approve_action(case_id, request.reviewer, request.decision_note)
     if result["status"] == "not_found":
         raise HTTPException(status_code=404, detail=result["message"])
     return result
