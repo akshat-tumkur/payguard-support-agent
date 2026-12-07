@@ -167,6 +167,17 @@ def get_approval(db: sqlite3.Connection, case_id: str) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pending_approvals WHERE case_id = ?", (case_id,)).fetchone()
 
 
+def reviewer_approved(db: sqlite3.Connection, case_id: str) -> bool:
+    row = db.execute(
+        """SELECT json_extract(details_json, '$.approved') AS approved
+        FROM audit_events WHERE case_id = ? AND event_type = 'human_approval_recorded'
+        ORDER BY id DESC LIMIT 1""",
+        (case_id,),
+    ).fetchone()
+    # Older closed cases could only be processed through approval.
+    return row is None or bool(row["approved"])
+
+
 def finish_approval(db: sqlite3.Connection, case_id: str, response: dict[str, Any]) -> None:
     db.execute("UPDATE pending_approvals SET status = ? WHERE case_id = ?", (response["status"], case_id))
     insert_event(db, case_id, "approval_completed", response)

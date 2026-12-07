@@ -5,8 +5,8 @@ import json
 from fastapi import FastAPI, Header, HTTPException, Query
 
 from app import audit
-from app.agent import approve_action, handle_message
-from app.schemas import ApprovalRequest, ReviewCase, SupportMessage, SupportResponse
+from app.agent import handle_message, review_action
+from app.schemas import ApprovalRequest, RejectionRequest, ReviewCase, SupportMessage, SupportResponse
 
 
 @asynccontextmanager
@@ -93,12 +93,23 @@ def review_case(case_id: str) -> dict:
     return cases[0]
 
 
-@app.post("/approvals/{case_id}/approve")
-def approve(case_id: str, request: ApprovalRequest) -> dict:
-    result = approve_action(case_id, request.reviewer, request.decision_note)
+def submit_review(case_id: str, request: ApprovalRequest, *, approved: bool) -> dict:
+    result = review_action(case_id, request.reviewer, request.decision_note, approved=approved)
     if result["status"] == "not_found":
         raise HTTPException(status_code=404, detail=result["message"])
+    if result["status"] == "decision_conflict":
+        raise HTTPException(status_code=409, detail=result["message"])
     return result
+
+
+@app.post("/approvals/{case_id}/approve")
+def approve(case_id: str, request: ApprovalRequest) -> dict:
+    return submit_review(case_id, request, approved=True)
+
+
+@app.post("/approvals/{case_id}/reject")
+def reject(case_id: str, request: RejectionRequest) -> dict:
+    return submit_review(case_id, request, approved=False)
 
 
 @app.get("/cases/{case_id}/audit")

@@ -73,6 +73,15 @@ For dispute status, include one explicit reference such as `Check dispute case-d
 
 If the approval response gets lost, repeat the approval request with the same case ID to retrieve the saved result. SQLite commits the simulated refund, final approval status, and audit events together. The demo allows one simulated refund per order, even if two different cases request it.
 
+## Reviewer API
+
+- `GET /approvals?limit=50&offset=0` lists pending cases with the proposed action, policy reason, original message, and request time.
+- `GET /approvals/CASE_ID` shows one case, including its status after review.
+- `POST /approvals/CASE_ID/approve` accepts a reviewer and an optional decision note.
+- `POST /approvals/CASE_ID/reject` accepts a reviewer and a required decision note, for example `{"reviewer":"demo-reviewer","decision_note":"Amount could not be confirmed"}`.
+
+The first recorded reviewer decision wins. Retrying the same decision returns its saved outcome. Submitting the opposite decision returns `409 Conflict`. Reviewer names are demo labels supplied by the caller. Run the prototype locally with synthetic data.
+
 ## Safety boundary
 
 - All provider data is fake. Simulated refunds are stored in local SQLite so restarting the server preserves them.

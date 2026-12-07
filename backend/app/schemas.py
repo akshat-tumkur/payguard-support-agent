@@ -1,7 +1,8 @@
 import re
 from enum import Enum
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 ORDER_REFERENCE = re.compile(r"\border-[a-z0-9]+(?:-[a-z0-9]+)*\b")
 DISPUTE_REFERENCE = re.compile(r"\bcase-[a-z0-9]+(?:-[a-z0-9]+)*\b")
@@ -45,6 +46,10 @@ class SupportResponse(BaseModel):
 class ApprovalRequest(BaseModel):
     reviewer: str = Field(min_length=1, max_length=80)
     decision_note: str = Field(default="", max_length=500)
+
+
+class RejectionRequest(ApprovalRequest):
+    decision_note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] = Field(...)
 
 
 class ReviewCase(BaseModel):

@@ -102,19 +102,26 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
     )
 
 
-def approve_action(case_id: str, reviewer: str, decision_note: str) -> dict:
+def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: bool) -> dict:
     with audit.approval_transaction() as db:
         approval = audit.get_approval(db, case_id)
         if approval is None:
             return {"status": "not_found", "message": "No approval request exists for this case."}
         if approval["status"] != "pending":
+            if audit.reviewer_approved(db, case_id) != approved:
+                return {"status": "decision_conflict", "message": "This case already has a different reviewer decision."}
             return audit.approval_response(db, case_id, approval["status"])
+
+        audit.insert_event(db, case_id, "human_approval_recorded", {
+            "reviewer": reviewer, "note": decision_note, "approved": approved,
+        })
+        if not approved:
+            response = {"status": "rejected", "message": "Rejected by reviewer."}
+            audit.finish_approval(db, case_id, response)
+            return response
 
         action = ProposedAction.model_validate(json.loads(approval["action_json"]))
         decision = check_action(action)
-        audit.insert_event(db, case_id, "human_approval_recorded", {
-            "reviewer": reviewer, "note": decision_note, "approved": True,
-        })
         if not decision.allowed or not decision.requires_approval:
             response = {"status": "rejected", "message": "Policy did not permit this action."}
             audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": decision.reason})

@@ -25,5 +25,6 @@ Dates are targets for the build sequence. Commit each real, reviewable slice as 
 - **Done:** Request idempotency reserves a key atomically, replays completed responses, and rejects key reuse with a different request body.
 - **Done:** Approval retries return the saved outcome, and SQLite prevents duplicate simulated refunds across cases and restarts.
 - **Done:** Subscription changes require approval and persist locally. Dispute lookups require an explicit reference, and refund proposals validate one order and one USD amount.
-- **Next:** Add reviewer rejection and make pending cases easier to inspect.
+- **Done:** Reviewers can list pending cases, inspect the proposed action and evidence, and submit a final approval or rejection.
+- **Next:** Improve the mock provider boundary, demo fixtures, and failure handling.
 - **Not added yet:** LLM integration, web interface, and measured evaluation results.
