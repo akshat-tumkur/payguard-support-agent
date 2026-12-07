@@ -80,8 +80,7 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
         return SupportResponse(case_id=case_id, status="blocked", message=decision.reason, action=action, policy_reason=decision.reason)
 
     if decision.requires_approval:
-        audit.create_approval(case_id, action.model_dump(mode="json"))
-        audit.record(case_id, "approval_requested", {"reason": decision.reason})
+        audit.create_approval(case_id, action.model_dump(mode="json"), decision.reason)
         return SupportResponse(
             case_id=case_id,
             status="pending_approval",

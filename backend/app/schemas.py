@@ -46,3 +46,12 @@ class ApprovalRequest(BaseModel):
     reviewer: str = Field(min_length=1, max_length=80)
     decision_note: str = Field(default="", max_length=500)
 
+
+class ReviewCase(BaseModel):
+    case_id: str
+    status: str
+    action: ProposedAction
+    policy_reason: str | None
+    source_message: str | None
+    requested_at: str | None
+

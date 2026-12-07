@@ -2,11 +2,11 @@ from contextlib import asynccontextmanager
 import hashlib
 import json
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 
 from app import audit
 from app.agent import approve_action, handle_message
-from app.schemas import ApprovalRequest, SupportMessage, SupportResponse
+from app.schemas import ApprovalRequest, ReviewCase, SupportMessage, SupportResponse
 
 
 @asynccontextmanager
@@ -78,6 +78,19 @@ def support_message(
     if idempotency_key is not None:
         audit.complete_idempotency(idempotency_key, response.model_dump(mode="json"))
     return response
+
+
+@app.get("/approvals", response_model=list[ReviewCase])
+def pending_approvals(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)) -> list[dict]:
+    return audit.list_approval_cases(limit=limit, offset=offset)
+
+
+@app.get("/approvals/{case_id}", response_model=ReviewCase)
+def review_case(case_id: str) -> dict:
+    cases = audit.list_approval_cases(case_id=case_id)
+    if not cases:
+        raise HTTPException(status_code=404, detail="No approval request exists for this case.")
+    return cases[0]
 
 
 @app.post("/approvals/{case_id}/approve")

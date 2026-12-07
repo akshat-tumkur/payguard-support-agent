@@ -29,6 +29,7 @@ def initialize() -> None:
             action_json TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending'
         )""")
+        db.execute("CREATE INDEX IF NOT EXISTS audit_events_case_type ON audit_events (case_id, event_type, id)")
         db.execute("""CREATE TABLE IF NOT EXISTS idempotency_records (
             idempotency_key TEXT PRIMARY KEY,
             request_hash TEXT NOT NULL,
@@ -109,12 +110,44 @@ def insert_event(db: sqlite3.Connection, case_id: str, event_type: str, details:
     )
 
 
-def create_approval(case_id: str, action: dict[str, Any]) -> None:
-    with _connect() as db:
+def create_approval(case_id: str, action: dict[str, Any], policy_reason: str) -> None:
+    with closing(_connect()) as db, db:
         db.execute(
             "INSERT INTO pending_approvals (case_id, action_json) VALUES (?, ?)",
             (case_id, json.dumps(action, sort_keys=True)),
         )
+        insert_event(db, case_id, "approval_requested", {"reason": policy_reason})
+
+
+def list_approval_cases(case_id: str | None = None, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+    """Read saved proposals alongside the evidence recorded at intake."""
+    criteria = "p.status = 'pending'" if case_id is None else "p.case_id = ?"
+    params = (limit, offset) if case_id is None else (case_id, 1, 0)
+    with read_connection() as db:
+        rows = db.execute(
+            f"""SELECT p.case_id, p.action_json, p.status,
+                       json_extract(request.details_json, '$.reason') AS policy_reason,
+                       json_extract(message.details_json, '$.message') AS source_message,
+                       COALESCE(request.created_at, message.created_at) AS requested_at
+                FROM pending_approvals p
+                LEFT JOIN audit_events request ON request.id = (
+                    SELECT id FROM audit_events WHERE case_id = p.case_id AND event_type = 'approval_requested'
+                    ORDER BY id DESC LIMIT 1
+                )
+                LEFT JOIN audit_events message ON message.id = (
+                    SELECT id FROM audit_events WHERE case_id = p.case_id AND event_type = 'message_received'
+                    ORDER BY id ASC LIMIT 1
+                )
+                WHERE {criteria}
+                ORDER BY requested_at ASC, p.case_id ASC LIMIT ? OFFSET ?""",
+            params,
+        ).fetchall()
+    cases = []
+    for row in rows:
+        case = dict(row)
+        case["action"] = json.loads(case.pop("action_json"))
+        cases.append(case)
+    return cases
 
 
 @contextmanager
