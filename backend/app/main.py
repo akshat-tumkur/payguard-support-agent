@@ -99,6 +99,8 @@ def submit_review(case_id: str, request: ApprovalRequest, *, approved: bool) -> 
         raise HTTPException(status_code=404, detail=result["message"])
     if result["status"] == "decision_conflict":
         raise HTTPException(status_code=409, detail=result["message"])
+    if result["status"] == "provider_unavailable":
+        raise HTTPException(status_code=503, detail={**result, "case_id": case_id})
     return result
 
 

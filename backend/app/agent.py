@@ -112,10 +112,11 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
                 return {"status": "decision_conflict", "message": "This case already has a different reviewer decision."}
             return audit.approval_response(db, case_id, approval["status"])
 
-        audit.insert_event(db, case_id, "human_approval_recorded", {
+        review_details = {
             "reviewer": reviewer, "note": decision_note, "approved": approved,
-        })
+        }
         if not approved:
+            audit.insert_event(db, case_id, "human_approval_recorded", review_details)
             response = {"status": "rejected", "message": "Rejected by reviewer."}
             audit.finish_approval(db, case_id, response)
             return response
@@ -124,13 +125,26 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
         decision = check_action(action)
         if not decision.allowed or not decision.requires_approval:
             response = {"status": "rejected", "message": "Policy did not permit this action."}
+            audit.insert_event(db, case_id, "human_approval_recorded", review_details)
             audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": decision.reason})
         else:
-            event, result = mock_provider.execute_approved_action(db, action)
+            retry = audit.provider_attempt_failed(db, case_id)
+            db.execute("SAVEPOINT provider_attempt")
+            try:
+                event, result = mock_provider.execute_approved_action(db, action, retry=retry)
+            except mock_provider.TemporaryProviderError as exc:
+                db.execute("ROLLBACK TO provider_attempt")
+                db.execute("RELEASE provider_attempt")
+                audit.insert_event(db, case_id, "mock_provider_unavailable", {
+                    "reviewer": reviewer, "message": str(exc),
+                })
+                return {"status": "provider_unavailable", "message": str(exc)}
+            db.execute("RELEASE provider_attempt")
             succeeded = result["status"] in {
                 "simulated_subscription_change_complete", "already_on_plan", "simulated_refund_complete",
             }
             response = {"status": "approved" if succeeded else "rejected", "result": result}
+            audit.insert_event(db, case_id, "human_approval_recorded", review_details)
             audit.insert_event(db, case_id, event, {"result": result})
 
         audit.finish_approval(db, case_id, response)

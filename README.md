@@ -75,6 +75,8 @@ If the approval response gets lost, repeat the approval request with the same ca
 
 ## Reviewer API
 
+To try a temporary provider failure, request `Refund $18 for order-demo-retry` as `demo-customer` on a fresh demo database. The first approval returns HTTP `503` and rolls back the attempted refund. The case stays pending and the audit log records the failure. Approve the same case again to complete the refund. A later repeat returns the saved result.
+
 - `GET /approvals?limit=50&offset=0` lists pending cases with the proposed action, policy reason, original message, and request time.
 - `GET /approvals/CASE_ID` shows one case, including its status after review.
 - `POST /approvals/CASE_ID/approve` accepts a reviewer and an optional decision note.

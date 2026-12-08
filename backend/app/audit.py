@@ -167,6 +167,13 @@ def get_approval(db: sqlite3.Connection, case_id: str) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pending_approvals WHERE case_id = ?", (case_id,)).fetchone()
 
 
+def provider_attempt_failed(db: sqlite3.Connection, case_id: str) -> bool:
+    return db.execute(
+        "SELECT 1 FROM audit_events WHERE case_id = ? AND event_type = 'mock_provider_unavailable' LIMIT 1",
+        (case_id,),
+    ).fetchone() is not None
+
+
 def reviewer_approved(db: sqlite3.Connection, case_id: str) -> bool:
     row = db.execute(
         """SELECT json_extract(details_json, '$.approved') AS approved

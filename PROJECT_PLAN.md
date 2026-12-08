@@ -26,5 +26,6 @@ Dates are targets for the build sequence. Commit each real, reviewable slice as 
 - **Done:** Approval retries return the saved outcome, and SQLite prevents duplicate simulated refunds across cases and restarts.
 - **Done:** Subscription changes require approval and persist locally. Dispute lookups require an explicit reference, and refund proposals validate one order and one USD amount.
 - **Done:** Reviewers can list pending cases, inspect the proposed action and evidence, and submit a final approval or rejection.
-- **Next:** Improve the mock provider boundary, demo fixtures, and failure handling.
+- **Done:** The mock provider has more demo customers, orders, and disputes, plus a refund scenario that rolls back on a temporary failure and can be retried on the same case.
+- **Next:** Add the LLM action proposer behind the existing policy and review flow.
 - **Not added yet:** LLM integration, web interface, and measured evaluation results.
