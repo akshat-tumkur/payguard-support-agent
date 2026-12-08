@@ -2,16 +2,22 @@
 
 from sqlite3 import Connection
 
-from app.schemas import SubscriptionPlan
+from app.schemas import ActionType, ProposedAction, SubscriptionPlan
 
 SUBSCRIPTIONS = {
     "demo-customer": {"plan": "Starter", "status": "active", "renews_on": "2027-01-05"},
+    "demo-pro": {"plan": "Pro", "status": "active", "renews_on": "2027-01-12"},
+    "demo-expired": {"plan": "Starter", "status": "expired", "renews_on": None},
 }
 
-DISPUTES = {"case-demo-01": {"status": "under_review", "updated": "2026-12-01"}}
+DISPUTES = {
+    "case-demo-01": ("demo-customer", {"status": "under_review", "updated": "2026-12-01"}),
+    "case-demo-02": ("demo-pro", {"status": "resolved", "updated": "2026-12-04"}),
+}
 
 ORDERS = {
     "order-demo-01": {"customer_id": "demo-customer", "amount_cents": 2500},
+    "order-demo-02": {"customer_id": "demo-pro", "amount_cents": 4900},
 }
 
 
@@ -25,10 +31,20 @@ def run_read_only(db: Connection, action_type: str, customer_id: str, reference_
         ).fetchone()
         return {**subscription, "plan": row["plan"] if row else subscription["plan"]}
     if action_type == "dispute_status":
-        if customer_id != "demo-customer":
+        dispute = DISPUTES.get(reference_id or "")
+        if dispute is None or dispute[0] != customer_id:
             return {"status": "not_found"}
-        return DISPUTES.get(reference_id or "", {"status": "not_found"})
+        return dispute[1]
     raise ValueError("Only read-only actions can run without approval.")
+
+
+def execute_approved_action(db: Connection, action: ProposedAction) -> tuple[str, dict]:
+    """Execute a policy checked action inside the caller's SQLite transaction."""
+    if action.action_type == ActionType.SUBSCRIPTION_CHANGE and action.target_plan is not None:
+        return "mock_subscription_change_result", change_subscription(db, action.customer_id, action.target_plan)
+    if action.action_type == ActionType.REFUND and action.reference_id is not None and action.amount_cents is not None:
+        return "mock_refund_result", execute_refund(db, action.reference_id, action.amount_cents, action.customer_id)
+    raise ValueError("Unsupported or incomplete approved action.")
 
 
 def change_subscription(db: Connection, customer_id: str, target_plan: SubscriptionPlan) -> dict:

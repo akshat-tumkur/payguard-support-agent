@@ -125,19 +125,13 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
         if not decision.allowed or not decision.requires_approval:
             response = {"status": "rejected", "message": "Policy did not permit this action."}
             audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": decision.reason})
-        elif action.action_type == ActionType.SUBSCRIPTION_CHANGE and action.target_plan is not None:
-            result = mock_provider.change_subscription(db, action.customer_id, action.target_plan)
-            status = "rejected" if result["status"] == "rejected" else "approved"
-            response = {"status": status, "result": result}
-            audit.insert_event(db, case_id, "mock_subscription_change_result", {"result": result})
-        elif action.action_type == ActionType.REFUND:
-            result = mock_provider.execute_refund(db, action.reference_id or "", action.amount_cents or 0, action.customer_id)
-            status = "approved" if result["status"] == "simulated_refund_complete" else "rejected"
-            response = {"status": status, "result": result}
-            audit.insert_event(db, case_id, "mock_refund_result", {"result": result})
         else:
-            response = {"status": "rejected", "message": "This action cannot be executed through approvals."}
-            audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": response["message"]})
+            event, result = mock_provider.execute_approved_action(db, action)
+            succeeded = result["status"] in {
+                "simulated_subscription_change_complete", "already_on_plan", "simulated_refund_complete",
+            }
+            response = {"status": "approved" if succeeded else "rejected", "result": result}
+            audit.insert_event(db, case_id, event, {"result": result})
 
         audit.finish_approval(db, case_id, response)
         return response
