@@ -1,9 +1,10 @@
 import json
+import os
 import re
 from decimal import Decimal
 from uuid import uuid4
 
-from app import audit, mock_provider
+from app import audit, llm_planner, mock_provider
 from app.policy import check_action
 from app.schemas import (
     DISPUTE_REFERENCE,
@@ -27,9 +28,7 @@ def refund_amount_cents(text: str) -> int | None:
     return cents if 1 <= cents <= MAX_REFUND_CENTS else None
 
 
-def propose_action(request: SupportMessage) -> ProposedAction | None:
-    """Small deterministic intent parser; a future LLM may propose typed actions here."""
-    text = request.message.lower()
+def rules_intent(text: str) -> ActionType | None:
     has_subscription = bool(re.search(r"\bsubscription\b", text))
     has_dispute = bool(re.search(r"\bdispute\b", text))
     has_refund = bool(re.search(r"\brefund\b", text))
@@ -37,36 +36,56 @@ def propose_action(request: SupportMessage) -> ProposedAction | None:
         return None
     if has_subscription:
         if re.search(r"\b(?:change|switch|upgrade|downgrade)\b", text):
-            targets = re.findall(r"\bto\s+(?:the\s+)?(starter|pro)\b", text)
-            mentioned_plans = set(re.findall(r"\b(?:starter|pro)\b", text))
-            target_plan = SubscriptionPlan(targets[0].title()) if len(targets) == 1 and len(mentioned_plans) == 1 else None
-            return ProposedAction(
-                action_type=ActionType.SUBSCRIPTION_CHANGE,
-                customer_id=request.customer_id,
-                target_plan=target_plan,
-            )
+            return ActionType.SUBSCRIPTION_CHANGE
         if re.search(r"\b(?:status|active|renew\w*)\b", text):
-            return ProposedAction(action_type=ActionType.SUBSCRIPTION_STATUS, customer_id=request.customer_id)
+            return ActionType.SUBSCRIPTION_STATUS
     if has_dispute:
-        references = DISPUTE_REFERENCE.findall(text)
-        reference = references[0] if len(references) == 1 else None
-        return ProposedAction(action_type=ActionType.DISPUTE_STATUS, customer_id=request.customer_id, reference_id=reference)
+        return ActionType.DISPUTE_STATUS
     if has_refund:
-        references = ORDER_REFERENCE.findall(text)
-        return ProposedAction(
-            action_type=ActionType.REFUND,
-            customer_id=request.customer_id,
-            reference_id=references[0] if len(references) == 1 else None,
-            amount_cents=refund_amount_cents(text),
-        )
+        return ActionType.REFUND
     return None
+
+
+def propose_action(request: SupportMessage, intent: ActionType) -> ProposedAction:
+    """Build arguments from the original request, including in Gemini mode."""
+    text = request.message.lower()
+    action = {"action_type": intent, "customer_id": request.customer_id}
+    if intent == ActionType.SUBSCRIPTION_CHANGE:
+        targets = re.findall(r"\bto\s+(?:the\s+)?(starter|pro)\b", text)
+        mentioned_plans = set(re.findall(r"\b(?:starter|pro)\b", text))
+        if len(targets) == 1 and len(mentioned_plans) == 1:
+            action["target_plan"] = SubscriptionPlan(targets[0].title())
+    if intent in {ActionType.DISPUTE_STATUS, ActionType.REFUND}:
+        pattern = DISPUTE_REFERENCE if intent == ActionType.DISPUTE_STATUS else ORDER_REFERENCE
+        references = pattern.findall(text)
+        if len(references) == 1:
+            action["reference_id"] = references[0]
+    if intent == ActionType.REFUND:
+        action["amount_cents"] = refund_amount_cents(text)
+    return ProposedAction.model_validate(action)
 
 
 def handle_message(request: SupportMessage, case_id: str | None = None) -> SupportResponse:
     case_id = case_id or str(uuid4())
     audit.record(case_id, "message_received", {"customer_id": request.customer_id, "message": request.message})
-    action = propose_action(request)
-    if action is None:
+    planner = os.getenv("PAYGUARD_PLANNER", "rules")
+    try:
+        if planner == "gemini":
+            intent = llm_planner.classify_intent(request.message)
+        elif planner == "rules":
+            intent = rules_intent(request.message.lower())
+        else:
+            raise llm_planner.PlannerError("unknown_planner")
+    except llm_planner.PlannerError as exc:
+        audit.record(case_id, "planner_unavailable", {"reason": str(exc)})
+        return SupportResponse(
+            case_id=case_id,
+            status="planner_unavailable",
+            message="The action planner could not process this message. Submit a new request after checking the planner configuration.",
+        )
+
+    audit.record(case_id, "intent_classified", {"planner": planner, "intent": intent})
+    if intent is None:
         audit.record(case_id, "no_supported_intent", {})
         return SupportResponse(
             case_id=case_id,
@@ -74,6 +93,7 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
             message="Ask about a subscription or dispute, request a subscription change, or request a refund. Please choose one action.",
         )
 
+    action = propose_action(request, intent)
     decision = check_action(action)
     audit.record(case_id, "policy_checked", {"action": action.model_dump(mode="json"), "decision": decision.__dict__})
     if not decision.allowed:
