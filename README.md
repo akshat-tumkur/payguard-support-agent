@@ -10,7 +10,7 @@ A portfolio project for exploring tool-using AI with strong safety boundaries. T
 4. Automatically runs safe read-only actions; holds refunds for human approval.
 5. Records decisions and tool calls in a local SQLite audit log.
 
-The current intent parser is deliberately deterministic so the first slice is easy to inspect. An LLM can be added later to propose actions, while the policy engine remains authoritative.
+Payguard runs locally with a rules-based intent planner by default. An optional Gemini planner can classify the same synthetic requests into the supported action types. Python extracts the arguments and applies the same policy and approval requirements in either mode.
 
 ## Run locally
 
@@ -37,6 +37,12 @@ uvicorn app.main:app --reload
 ```
 
 Open `http://127.0.0.1:8000/docs` for the interactive API page.
+
+## Enable Gemini planning
+
+Set `PAYGUARD_PLANNER=gemini` and `GEMINI_API_KEY` in the shell before starting the server. In PowerShell, use `$env:PAYGUARD_PLANNER = "gemini"` and set `$env:GEMINI_API_KEY` in that same session. The default model is `gemini-3.1-flash-lite`, overrideable through `PAYGUARD_GEMINI_MODEL`.
+
+Use synthetic messages in this mode. Payguard sends the message text to Gemini and keeps customer IDs, saved case records, provider access, and approval decisions inside the application. The audit timeline records which planner classified the intent. If Gemini fails or returns invalid output, the request yields `planner_unavailable`. After fixing the configuration, submit a new request with a fresh idempotency key, or restart with `PAYGUARD_PLANNER=rules` for the offline demo.
 
 ## Example
 

@@ -1,6 +1,6 @@
 # Payguard Support Agent — Build Plan
 
-**Build window:** December 5–15, 2026  
+**Build window:** December 5–13, 2026
 **Goal:** Finish a small, demoable payment-support agent with strong safety boundaries. All payment behavior stays simulated.
 
 | Target date | Milestone | What we want working |
@@ -11,11 +11,9 @@
 | Dec 8 | Human review workflow | Approve or reject risky actions, show the proposed action and policy reason, and prevent decisions on closed cases. |
 | Dec 9 | Reliable mock provider | Provider interface, realistic fake data, provider failures, and safe retry behavior. |
 | Dec 10 | LLM action proposer | Add an LLM that proposes typed actions; keep policy enforcement and execution outside the model. |
-| Dec 11 | Scenario evaluation | A repeatable scenario runner for routine, ambiguous, risky, duplicate, and prompt-injection requests; report success, policy violations, and escalation results. |
-| Dec 12 | Support interface | Build a focused web screen for entering messages and seeing case status and proposed actions. |
-| Dec 13 | Reviewer console | Add approval/rejection controls and a readable audit timeline for each case. |
-| Dec 14 | Integration and polish | Connect the interface to FastAPI, improve errors and setup docs, and prepare the demo flow. |
-| Dec 15 | Final demo and resume evidence | Run the scenario evaluation, capture real metrics, finalize the README and demo script, and write a resume bullet using measured results. |
+| Dec 11 | Scenario evaluation | Run a repeatable scenario suite for routine, ambiguous, risky, duplicate, and rejected requests. Measure outcomes and report which planner was evaluated. |
+| Dec 12 | Integrated demo interface | Build one FastAPI served demo with a support form, reviewer queue, approval and rejection controls, and an audit timeline. |
+| Dec 13 | Resume-ready release | Verify the full flow, fix blockers, and finish the README, demo script, and resume bullet using measured results. |
 
 Dates are targets for the build sequence. Commit each real, reviewable slice as it is completed; multiple commits on a day are fine, and no changes should be made just to create commit activity.
 
@@ -27,5 +25,5 @@ Dates are targets for the build sequence. Commit each real, reviewable slice as 
 - **Done:** Subscription changes require approval and persist locally. Dispute lookups require an explicit reference, and refund proposals validate one order and one USD amount.
 - **Done:** Reviewers can list pending cases, inspect the proposed action and evidence, and submit a final approval or rejection.
 - **Done:** The mock provider has more demo customers, orders, and disputes, plus a refund scenario that rolls back on a temporary failure and can be retried on the same case.
-- **Next:** Add the LLM action proposer behind the existing policy and review flow.
-- **Not added yet:** LLM integration, web interface, and measured evaluation results.
+- **Done:** Optional Gemini intent classification runs behind the local validation, policy, and review flow. Offline mode uses the rules planner.
+- **Next:** Build and run the scenario evaluation, then integrate the demo interface.
