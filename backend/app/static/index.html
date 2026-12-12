@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Payguard · Support Console</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/console.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><strong>Payguard</strong><span>Simulated payments</span><a href="/docs">API docs ↗</a></header>
+  <main>
+    <h1>Payment support console</h1>
+    <div class="workspace">
+      <section aria-labelledby="support-title">
+        <h2 id="support-title">New support request</h2>
+        <form id="support">
+          <label for="customer">Demo customer</label>
+          <select id="customer" name="customer_id">
+            <option value="demo-customer">Demo customer · Starter</option>
+            <option value="demo-pro">Demo Pro</option>
+            <option value="demo-expired">Demo expired</option>
+          </select>
+          <label for="message">Customer message</label>
+          <textarea id="message" name="message" rows="4" maxlength="2000" required></textarea>
+          <div class="examples" aria-label="Example messages">
+            <button type="button" data-message="Check my subscription status">Check plan</button>
+            <button type="button" data-message="Switch my subscription to Pro">Change plan</button>
+            <button type="button" data-message="Refund $18 for order-demo-retry">Refund with retry</button>
+          </div>
+          <button class="primary" type="submit">Submit request</button>
+        </form>
+        <p id="support-status" class="notice" role="status"></p>
+        <dl id="receipt" class="facts" hidden></dl>
+      </section>
+      <section aria-labelledby="review-title">
+        <div class="section-head"><h2 id="review-title">Reviewer queue</h2><button id="refresh" type="button">Refresh</button></div>
+        <p id="queue-status" class="notice" role="status"></p>
+        <ul id="queue" class="queue"></ul>
+        <div id="selected" hidden>
+          <h3>Selected case</h3>
+          <dl id="case-details" class="facts"></dl>
+          <form id="review" hidden>
+            <label for="reviewer">Reviewer</label>
+            <input id="reviewer" name="reviewer" value="demo-reviewer" maxlength="80" required>
+            <label for="note">Decision note <small>(required for rejection)</small></label>
+            <input id="note" name="decision_note" maxlength="500">
+            <div class="actions">
+              <button class="primary" name="decision" value="approve">Approve</button>
+              <button class="reject" name="decision" value="reject">Reject</button>
+            </div>
+          </form>
+        </div>
+        <p id="review-status" class="notice" role="status"></p>
+      </section>
+    </div>
+    <section aria-labelledby="audit-title" class="audit">
+      <h2 id="audit-title">Audit timeline</h2>
+      <p id="audit-status" class="notice" role="status">Submit a request or select a case to see its events.</p>
+      <ol id="events"></ol>
+    </section>
+  </main>
+</body>
+</html>
