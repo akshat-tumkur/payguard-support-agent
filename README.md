@@ -121,3 +121,27 @@ The first recorded reviewer decision wins. Retrying the same decision returns it
 - The audit table is append-only through the application code.
 
 This is a learning prototype, not a production payment system.
+
+## Stripe sandbox integration
+
+The public portfolio demo uses the mock provider. To try the three Stripe actions locally, open a Stripe sandbox and create one synthetic customer, two recurring USD Prices at the same billing interval, and one active subscription with a single item on the Starter price. Create a separate captured USD test charge for that same customer using Stripe's test payment data. The repository maps `demo-customer` and `order-demo-01` to these configured sandbox objects.
+
+Set these environment variables before starting the backend:
+
+| Variable | Value |
+|---|---|
+| `PAYGUARD_PROVIDER` | `stripe_sandbox` |
+| `STRIPE_SECRET_KEY` | Sandbox secret or restricted test key with subscription read/write, charge read, and refund write access |
+| `STRIPE_TEST_CUSTOMER` | Sandbox customer ID (`cus_…`) |
+| `STRIPE_TEST_SUBSCRIPTION` | Sandbox subscription ID (`sub_…`) |
+| `STRIPE_TEST_CHARGE` | Separate captured sandbox charge ID (`ch_…`) |
+| `STRIPE_TEST_STARTER_PRICE` | Starter sandbox Price ID (`price_…`) |
+| `STRIPE_TEST_PRO_PRICE` | Pro sandbox Price ID (`price_…`) |
+
+Use a local shell for the secret. The app refuses live keys at startup, checks Stripe's sandbox flag on returned objects, and stores sandbox cases in a separate `backend/stripe-sandbox.db`. For the demo, run locally with the default Uvicorn loopback binding.
+
+1. Submit **Check my subscription status** as `demo-customer`. Confirm the plan matches the Stripe Dashboard.
+2. Submit **Switch my subscription to Pro**, then approve it. Verify the new price in Stripe, with proration disabled.
+3. Submit **Refund $25 for order-demo-01** for a $25 fixture, or substitute the fixture's full captured amount. Approve the case and confirm the refund status in Stripe. Use a fresh sandbox charge for a new refund demonstration.
+
+The contract checks run through FastAPI with stubbed Stripe HTTP responses. From `backend`, run `python test_stripe_sandbox.py` after installing `requirements-dev.txt`. Live sandbox verification requires your account and fixture objects. Stripe mode covers these three actions. Dispute status remains available in the mock demo.

@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from app import audit, llm_planner, mock_provider
+from app.stripe_sandbox import SandboxRejected, StripeSandbox
 from app.policy import check_action
 from app.schemas import (
     DISPUTE_REFERENCE,
@@ -65,6 +66,12 @@ def propose_action(request: SupportMessage, intent: ActionType) -> ProposedActio
     return ProposedAction.model_validate(action)
 
 
+def provider_mode() -> str:
+    if os.getenv("PAYGUARD_PUBLIC_DEMO") == "1":
+        return "mock_only"
+    return os.getenv("PAYGUARD_PROVIDER", "mock_only")
+
+
 def handle_message(request: SupportMessage, case_id: str | None = None) -> SupportResponse:
     case_id = case_id or str(uuid4())
     audit.record(case_id, "message_received", {"customer_id": request.customer_id, "message": request.message})
@@ -109,16 +116,21 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
             policy_reason=decision.reason,
         )
 
-    with audit.read_connection() as db:
-        result = mock_provider.run_read_only(db, action.action_type.value, action.customer_id, action.reference_id)
-    audit.record(case_id, "mock_tool_executed", {"action": action.model_dump(mode="json"), "result": result})
+    if provider_mode() == "stripe_sandbox":
+        try:
+            result = StripeSandbox.from_env().run_read_only(action)
+        except (SandboxRejected, mock_provider.TemporaryProviderError) as exc:
+            audit.record(case_id, "stripe_lookup_failed", {"reason": str(exc)})
+            return SupportResponse(case_id=case_id, status="provider_unavailable", message=str(exc))
+        event, message = "stripe_lookup_completed", "Here is the result from the Stripe sandbox."
+    else:
+        with audit.read_connection() as db:
+            result = mock_provider.run_read_only(db, action.action_type.value, action.customer_id, action.reference_id)
+        event, message = "mock_tool_executed", "Here is the result from the mock payment system."
+    audit.record(case_id, event, {"action": action.model_dump(mode="json"), "result": result})
     return SupportResponse(
-        case_id=case_id,
-        status="completed",
-        message="Here is the result from the mock payment system.",
-        action=action,
-        policy_reason=decision.reason,
-        result=result,
+        case_id=case_id, status="completed", message=message, action=action,
+        policy_reason=decision.reason, result=result,
     )
 
 
@@ -148,20 +160,29 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
             audit.insert_event(db, case_id, "human_approval_recorded", review_details)
             audit.insert_event(db, case_id, "mock_tool_blocked", {"reason": decision.reason})
         else:
-            retry = audit.provider_attempt_failed(db, case_id)
+            stripe = provider_mode() == "stripe_sandbox"
+            retry = not stripe and audit.provider_attempt_failed(db, case_id)
             db.execute("SAVEPOINT provider_attempt")
             try:
-                event, result = mock_provider.execute_approved_action(db, action, retry=retry)
+                if stripe:
+                    event = "stripe_action_result"
+                    result = StripeSandbox.from_env().execute(action, case_id)
+                else:
+                    event, result = mock_provider.execute_approved_action(db, action, retry=retry)
+            except SandboxRejected as exc:
+                result = {"status": "rejected", "reason": str(exc), "provider": "stripe_sandbox"}
             except mock_provider.TemporaryProviderError as exc:
                 db.execute("ROLLBACK TO provider_attempt")
                 db.execute("RELEASE provider_attempt")
-                audit.insert_event(db, case_id, "mock_provider_unavailable", {
+                failure = "stripe_provider_unavailable" if stripe else "mock_provider_unavailable"
+                audit.insert_event(db, case_id, failure, {
                     "reviewer": reviewer, "message": str(exc),
                 })
                 return {"status": "provider_unavailable", "message": str(exc)}
             db.execute("RELEASE provider_attempt")
             succeeded = result["status"] in {
                 "simulated_subscription_change_complete", "already_on_plan", "simulated_refund_complete",
+                "stripe_subscription_updated", "stripe_refund_submitted",
             }
             response = {"status": "approved" if succeeded else "rejected", "result": result}
             audit.insert_event(db, case_id, "human_approval_recorded", review_details)
