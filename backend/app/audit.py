@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -9,9 +10,11 @@ from uuid import uuid4
 
 DB_PATH = Path(os.getenv("PAYGUARD_DB_PATH") or Path(__file__).resolve().parent.parent / "agent.db")
 
+REQUEST_DB: ContextVar[Path | None] = ContextVar("request_db", default=None)
+
 
 def _connect() -> sqlite3.Connection:
-    connection = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(REQUEST_DB.get() or DB_PATH)
     connection.row_factory = sqlite3.Row
     return connection
 

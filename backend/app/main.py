@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query
@@ -9,12 +10,14 @@ from fastapi.staticfiles import StaticFiles
 
 from app import audit
 from app.agent import handle_message, review_action
+from app.public_demo import isolate_demo
 from app.schemas import ApprovalRequest, RejectionRequest, ReviewCase, SupportMessage, SupportResponse
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    audit.initialize()
+    if os.getenv("PAYGUARD_PUBLIC_DEMO") != "1":
+        audit.initialize()
     yield
 
 
@@ -25,6 +28,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+app.middleware("http")(isolate_demo)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

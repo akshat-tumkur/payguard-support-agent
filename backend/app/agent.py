@@ -68,7 +68,7 @@ def propose_action(request: SupportMessage, intent: ActionType) -> ProposedActio
 def handle_message(request: SupportMessage, case_id: str | None = None) -> SupportResponse:
     case_id = case_id or str(uuid4())
     audit.record(case_id, "message_received", {"customer_id": request.customer_id, "message": request.message})
-    planner = os.getenv("PAYGUARD_PLANNER", "rules")
+    planner = "rules" if audit.REQUEST_DB.get() else os.getenv("PAYGUARD_PLANNER", "rules")
     try:
         if planner == "gemini":
             intent = llm_planner.classify_intent(request.message)
