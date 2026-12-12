@@ -26,4 +26,7 @@ Dates are targets for the build sequence. Commit each real, reviewable slice as 
 - **Done:** Reviewers can list pending cases, inspect the proposed action and evidence, and submit a final approval or rejection.
 - **Done:** The mock provider has more demo customers, orders, and disputes, plus a refund scenario that rolls back on a temporary failure and can be retried on the same case.
 - **Done:** Optional Gemini intent classification runs behind the local validation, policy, and review flow. Offline mode uses the rules planner.
-- **Next:** Build and run the scenario evaluation, then integrate the demo interface.
+- **Done:** The offline evaluation passed nine workflow scenarios and four stubbed Gemini adapter checks.
+- **Done:** FastAPI serves the integrated support and reviewer console with an audit timeline.
+- **Done:** The README contains the demo script, evaluation steps, and resume bullet.
+- **Optional:** Run the workflow evaluation with live Gemini credentials to measure model behavior.

@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -6,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 
-DB_PATH = Path(__file__).resolve().parent.parent / "agent.db"
+DB_PATH = Path(os.getenv("PAYGUARD_DB_PATH") or Path(__file__).resolve().parent.parent / "agent.db")
 
 
 def _connect() -> sqlite3.Connection:

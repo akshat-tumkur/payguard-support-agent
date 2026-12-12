@@ -1,20 +1,20 @@
-# Guarded Payment Support Agent
+# Payguard Support Agent
 
-A portfolio project for exploring tool-using AI with strong safety boundaries. The current starter is a local FastAPI service backed by a mock payment provider. It cannot connect to a real payment account or move real money.
+Payguard is a local FastAPI demo for AI-assisted payment support. It routes synthetic requests through a Python policy gate, a human review queue for payment changes, and a SQLite audit timeline.
 
 ## What it does
 
 1. Accepts a support message.
 2. Turns a small set of supported requests into a typed action proposal.
 3. Checks that proposal with ordinary Python policy rules.
-4. Automatically runs safe read-only actions; holds refunds for human approval.
+4. Automatically runs safe read-only actions; holds refunds and subscription changes for human approval.
 5. Records decisions and tool calls in a local SQLite audit log.
 
 Payguard runs locally with a rules-based intent planner by default. An optional Gemini planner can classify the same synthetic requests into the supported action types. Python extracts the arguments and applies the same policy and approval requirements in either mode.
 
 ## Run locally
 
-From the project root, open a terminal and run the commands for your operating system.
+Use Python 3.11 or later. From the project root, run the commands for your operating system.
 
 ### Windows PowerShell
 
@@ -36,13 +36,35 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for the interactive API page.
+Open [the support console](http://127.0.0.1:8000/) in your browser. [Interactive API docs](http://127.0.0.1:8000/docs) are available alongside the console.
+
+## Demo in 90 seconds
+
+1. Choose **Check plan** and select **Submit request**. The demo account returns its current plan.
+2. Choose **Refund with retry** and submit it. The reviewer sees the proposed $18 refund and the policy reason. The audit timeline shows the request awaiting approval.
+3. Select **Approve**. The mock provider times out, SQLite rolls back the attempted refund, and the case stays in the queue. Select **Approve** again to complete it.
+4. Open the audit timeline for the failure and successful retry. To show rejection, submit another case and reject it with a reason.
+
+The timeout fixture works once per database. To run the demo again against an empty database, set `PAYGUARD_DB_PATH` to a new filename before starting the server. For example, use `$env:PAYGUARD_DB_PATH = "demo-run-2.db"` in PowerShell or `export PAYGUARD_DB_PATH=demo-run-2.db` on macOS or Linux.
+
+## Evaluation
+
+From `backend`, run:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python evaluate.py
+```
+
+The offline run passed **9 workflow scenarios and 4 Gemini adapter checks**. It covers read-only access, approval and rejection, duplicate intake, duplicate refunds, and timeout recovery. The adapter checks use stubbed Gemini responses to verify that model output goes through validation and human review. They measure app behavior with those responses, not live model accuracy. Set the Gemini variables below before running the suite to evaluate the live planner on the workflow cases.
+
+**Resume bullet:** Built Payguard, a simulated payment support console using FastAPI, SQLite, and optional Gemini intent classification. Implemented human approval, idempotency, and audited retry handling, verified across 9 offline workflow scenarios and 4 stubbed Gemini adapter checks.
 
 ## Enable Gemini planning
 
 Set `PAYGUARD_PLANNER=gemini` and `GEMINI_API_KEY` in the shell before starting the server. In PowerShell, use `$env:PAYGUARD_PLANNER = "gemini"` and set `$env:GEMINI_API_KEY` in that same session. The default model is `gemini-3.1-flash-lite`, overrideable through `PAYGUARD_GEMINI_MODEL`.
 
-Use synthetic messages in this mode. Payguard sends the message text to Gemini and keeps customer IDs, saved case records, provider access, and approval decisions inside the application. The audit timeline records which planner classified the intent. If Gemini fails or returns invalid output, the request yields `planner_unavailable`. After fixing the configuration, submit a new request with a fresh idempotency key, or restart with `PAYGUARD_PLANNER=rules` for the offline demo.
+Use synthetic messages in this mode. Payguard sends the message text to Gemini and keeps the separate customer ID field, saved case records, provider access, and approval decisions inside the application. The audit timeline records which planner classified the intent. If Gemini fails or returns invalid output, the request yields `planner_unavailable`. After fixing the configuration, submit a new request with a fresh idempotency key, or restart with `PAYGUARD_PLANNER=rules` for the offline demo.
 
 ## Example
 
@@ -95,7 +117,7 @@ The first recorded reviewer decision wins. Retrying the same decision returns it
 - All provider data is fake. Simulated refunds are stored in local SQLite so restarting the server preserves them.
 - There is no payment SDK, live key, card data, or real customer information.
 - The API rejects unknown action types and malformed amounts.
-- Refunds always require a reviewer in this starter.
+- Refunds and subscription changes require a reviewer.
 - The audit table is append-only through the application code.
 
 This is a learning prototype, not a production payment system.
