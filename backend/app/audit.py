@@ -9,7 +9,7 @@ from uuid import uuid4
 
 
 MOCK_DB = Path(os.getenv("PAYGUARD_DB_PATH") or Path(__file__).resolve().parent.parent / "agent.db")
-STRIPE_DB = Path(__file__).resolve().parent.parent / "stripe-sandbox.db"
+STRIPE_DB = Path(os.getenv("PAYGUARD_STRIPE_DB_PATH") or Path(__file__).resolve().parent.parent / "stripe-sandbox.db")
 DB_PATH = STRIPE_DB if os.getenv("PAYGUARD_PROVIDER") == "stripe_sandbox" else MOCK_DB
 
 REQUEST_DB: ContextVar[Path | None] = ContextVar("request_db", default=None)

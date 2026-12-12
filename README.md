@@ -124,7 +124,9 @@ This is a learning prototype, not a production payment system.
 
 ## Stripe sandbox integration
 
-The public portfolio demo uses the mock provider. To try the three Stripe actions locally, open a Stripe sandbox and create one synthetic customer, two recurring USD Prices at the same billing interval, and one active subscription with a single item on the Starter price. Create a separate captured USD test charge for that same customer using Stripe's test payment data. The repository maps `demo-customer` and `order-demo-01` to these configured sandbox objects.
+The public portfolio demo uses the mock provider. To provision the test data automatically, run `python stripe_demo.py` from `backend` after installing the requirements. Enter your sandbox test key in the hidden terminal prompt. The script creates the synthetic customer, plans, subscription and separate $25 test charge, then starts Payguard on localhost. If provisioning is interrupted, rerun with `--run-id` and the printed ID to reuse the same Stripe idempotency keys.
+
+To supply existing test objects instead, open a Stripe sandbox and create one synthetic customer, two recurring USD Prices at the same billing interval, and one active subscription with a single item on the Starter price. Create a separate captured USD test charge for that same customer using Stripe's test payment data. The repository maps `demo-customer` and `order-demo-01` to these configured sandbox objects.
 
 Set these environment variables before starting the backend:
 

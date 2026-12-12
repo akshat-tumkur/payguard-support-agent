@@ -20,6 +20,35 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def validate_test_key(key):
+    if not re.fullmatch(r"(?:sk|rk)_test_[A-Za-z0-9_]+", key):
+        raise RuntimeError("Stripe sandbox mode requires a Stripe test secret or restricted key.")
+
+
+def request_sandbox(key, path, *, data=None, idempotency_key=None):
+    validate_test_key(key)
+    headers = {"Authorization": f"Bearer {key}"}
+    body = None
+    if data is not None:
+        if not idempotency_key:
+            raise ValueError("Stripe writes require an idempotency key.")
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        headers["Idempotency-Key"] = idempotency_key
+        body = urlencode(data).encode()
+    request = Request("https://api.stripe.com/v1/" + path, data=body, headers=headers)
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=6) as response:
+            result = json.load(response)
+    except HTTPError as exc:
+        if exc.code in {409, 429} or exc.code >= 500:
+            raise TemporaryProviderError("Stripe sandbox is temporarily unavailable. Retry the same case.") from exc
+        raise SandboxRejected(f"Stripe sandbox rejected the request (HTTP {exc.code}).") from exc
+    except (OSError, ValueError) as exc:
+        raise TemporaryProviderError("Stripe sandbox response could not be confirmed. Retry the same case.") from exc
+    if not isinstance(result, dict) or result.get("livemode") is not False:
+        raise SandboxRejected("Stripe did not return a sandbox object.")
+    return result
+
 @dataclass(frozen=True)
 class StripeSandbox:
     key: str
@@ -32,8 +61,7 @@ class StripeSandbox:
     @classmethod
     def from_env(cls):
         key = os.getenv("STRIPE_SECRET_KEY", "").strip()
-        if not re.fullmatch(r"(?:sk|rk)_test_[A-Za-z0-9_]+", key):
-            raise RuntimeError("Stripe sandbox mode requires a Stripe test secret or restricted key.")
+        validate_test_key(key)
         fields = [
             ("STRIPE_TEST_CUSTOMER", "cus_"),
             ("STRIPE_TEST_SUBSCRIPTION", "sub_"),
@@ -52,27 +80,7 @@ class StripeSandbox:
         return cls(key, *values)
 
     def request(self, path, *, data=None, idempotency_key=None):
-        headers = {"Authorization": f"Bearer {self.key}"}
-        body = None
-        if data is not None:
-            if not idempotency_key:
-                raise ValueError("Stripe writes require an idempotency key.")
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
-            headers["Idempotency-Key"] = idempotency_key
-            body = urlencode(data).encode()
-        request = Request("https://api.stripe.com/v1/" + path, data=body, headers=headers)
-        try:
-            with build_opener(NoRedirect()).open(request, timeout=6) as response:
-                result = json.load(response)
-        except HTTPError as exc:
-            if exc.code in {409, 429} or exc.code >= 500:
-                raise TemporaryProviderError("Stripe sandbox is temporarily unavailable. Retry the same case.") from exc
-            raise SandboxRejected(f"Stripe sandbox rejected the request (HTTP {exc.code}).") from exc
-        except (OSError, ValueError) as exc:
-            raise TemporaryProviderError("Stripe sandbox response could not be confirmed. Retry the same case.") from exc
-        if not isinstance(result, dict) or result.get("livemode") is not False:
-            raise SandboxRejected("Stripe did not return a sandbox object.")
-        return result
+        return request_sandbox(self.key, path, data=data, idempotency_key=idempotency_key)
 
     def subscription_data(self):
         result = self.request(f"subscriptions/{self.subscription}")
