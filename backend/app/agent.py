@@ -56,6 +56,8 @@ def rules_intent(text: str) -> ActionType | None:
         if re.search(r"\b(?:status|active|renew\w*)\b", text):
             return ActionType.SUBSCRIPTION_STATUS
     if has_dispute:
+        if re.fullmatch(r"(?:please )?escalate (?:the |my )?dispute " + DISPUTE_REFERENCE.pattern, text.strip()):
+            return ActionType.DISPUTE_ESCALATE
         return ActionType.DISPUTE_STATUS
     if has_refund:
         return ActionType.REFUND
@@ -71,15 +73,17 @@ def propose_action(request: SupportMessage, intent: ActionType) -> ProposedActio
         mentioned_plans = set(re.findall(r"\b(?:starter|pro)\b", text))
         if len(targets) == 1 and len(mentioned_plans) == 1:
             action["target_plan"] = SubscriptionPlan(targets[0].title())
-    if intent in {ActionType.DISPUTE_STATUS, ActionType.REFUND}:
-        pattern = DISPUTE_REFERENCE if intent == ActionType.DISPUTE_STATUS else ORDER_REFERENCE
+    if intent in {ActionType.DISPUTE_STATUS, ActionType.DISPUTE_ESCALATE, ActionType.REFUND}:
+        pattern = ORDER_REFERENCE if intent == ActionType.REFUND else DISPUTE_REFERENCE
         references = pattern.findall(text)
         if len(references) == 1:
             action["reference_id"] = references[0]
-    if intent == ActionType.CHECKOUT_CREATE:
+    if intent == ActionType.CHECKOUT_CREATE and checkout_intent(text) == intent:
         action["amount_cents"] = 2500
     if intent in {ActionType.CHECKOUT_STATUS, ActionType.PAYMENT_STATUS}:
-        action["reference_id"] = CHECKOUT_REFERENCE.search(text).group()
+        matches = CHECKOUT_REFERENCE.findall(text)
+        if len(matches) == 1 and checkout_intent(text) == intent:
+            action["reference_id"] = matches[0]
     if intent == ActionType.REFUND:
         if provider_mode() == "razorpay_sandbox":
             text = text.replace("₹", "$") if "$" not in text else ""
@@ -111,7 +115,8 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
         elif planner == "gemini":
             intent = llm_planner.classify_intent(request.message)
         elif planner == "rules":
-            intent = rules_intent(request.message.lower())
+            text = request.message.lower()
+            intent = (checkout_intent(text) if provider_mode() == "mock_only" else None) or rules_intent(text)
         else:
             raise llm_planner.PlannerError("unknown_planner")
     except llm_planner.PlannerError as exc:
@@ -134,6 +139,12 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
                 "Ask about a subscription or dispute, request a subscription change, or request a refund. Please choose one action."
             ),
         )
+
+    if intent == ActionType.DISPUTE_ESCALATE and (
+        provider_mode() != "mock_only" or rules_intent(request.message.lower()) != intent
+    ):
+        audit.record(case_id, "proposal_blocked", {"reason": "Dispute escalation needs an explicit demo request."})
+        return SupportResponse(case_id=case_id, status="blocked", message="Use Escalate dispute followed by one demo dispute reference.")
 
     action = propose_action(request, intent)
     decision = check_action(action)
@@ -210,7 +221,7 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
                     event = f"{prefix}_action_result"
                     result = sandbox[2].from_env().execute(action, case_id)
                 else:
-                    event, result = mock_provider.execute_approved_action(db, action, retry=retry)
+                    event, result = mock_provider.execute_approved_action(db, action, case_id=case_id, retry=retry)
             except SandboxRejected as exc:
                 result = {"status": "rejected", "reason": str(exc), "provider": mode}
             except mock_provider.TemporaryProviderError as exc:
@@ -226,6 +237,7 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
                 "simulated_subscription_change_complete", "already_on_plan", "simulated_refund_complete",
                 "stripe_subscription_updated", "stripe_refund_submitted",
                 "razorpay_subscription_updated", "razorpay_refund_submitted", "razorpay_checkout_ready",
+                "simulated_checkout_ready", "simulated_dispute_escalated", "already_escalated",
             }
             response = {"status": "approved" if succeeded else "rejected", "result": result}
             audit.insert_event(db, case_id, "human_approval_recorded", review_details)

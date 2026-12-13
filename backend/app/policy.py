@@ -30,9 +30,11 @@ def check_action(action: ProposedAction) -> PolicyDecision:
             return PolicyDecision(False, False, "Choose one subscription plan: Starter or Pro.")
         return PolicyDecision(True, True, "Subscription changes require human approval.")
 
-    if action.action_type == ActionType.DISPUTE_STATUS:
+    if action.action_type in {ActionType.DISPUTE_STATUS, ActionType.DISPUTE_ESCALATE}:
         if not DISPUTE_REFERENCE.fullmatch(action.reference_id or ""):
             return PolicyDecision(False, False, "Provide one dispute reference, such as case-demo-01.")
+        if action.action_type == ActionType.DISPUTE_ESCALATE:
+            return PolicyDecision(True, True, "Escalating a dispute to specialist review requires approval.")
         return PolicyDecision(True, False, "Read-only lookup is allowed.")
 
     if action.action_type == ActionType.REFUND:

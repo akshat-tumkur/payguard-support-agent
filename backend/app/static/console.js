@@ -197,6 +197,7 @@ byId("refresh").addEventListener("click", () => run("queue-status", async () => 
 run("queue-status", async () => {
   const { mode } = await api("/health");
   const example = byId("refund-example");
+  for (const button of document.querySelectorAll(".mock-example")) button.hidden = mode !== "mock_only";
   if (mode === "razorpay_sandbox") {
     moneySymbol = "₹";
     example.dataset.message = "Refund ₹25 for order-demo-01";

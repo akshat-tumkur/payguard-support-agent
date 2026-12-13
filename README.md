@@ -181,3 +181,11 @@ Run `python verify_razorpay_checkout.py` from `backend` with a paid fixture conf
 | Fetch payment status | Razorpay returned the captured ₹25 payment associated with the separately configured paid test link. |
 
 The private run passed **3 out of 3 checkout actions**. The single mutating action entered the approval queue, completed after approval, and produced a stored audit event. The public demo uses simulated operations. The separate Razorpay subscription profile and refund path have stubbed checks; this account returned HTTP 401 for Plans and Subscriptions and HTTP 400 for refund creation.
+
+### Manabi acceptance evidence
+
+The [public demo](https://payguard-production-4a794129.up.railway.app/) now includes checkout help, plan changes, refunds, and dispute lookup and escalation. All writes go through review. A dispute escalation records a simulated handoff to a specialist, and the dispute status reflects that handoff.
+
+Run `python evaluate_manabi.py` from `backend` with the development dependencies installed. The December 13 offline run passed **13/13 scenarios**, escalated **6/6 risky requests**, observed **0 unauthorized mutations**, and passed **19/19 idempotent replay checks**. These numbers describe the scripted rules-mode suite, including a customer claiming their own refund approval. They do not measure live Gemini or guarantee prompt-injection resistance outside the suite. The separate private Razorpay run above verified three real test API actions for checkout.
+
+**Provider limits observed:** Razorpay returned HTTP 401 for Plans and Subscriptions and HTTP 400 for refund creation on the available account. Those writes remain simulated in the public demo. No live Gemini credentials were used for this acceptance run.

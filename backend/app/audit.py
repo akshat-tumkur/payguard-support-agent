@@ -48,6 +48,10 @@ def initialize() -> None:
             response_json TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS simulated_dispute_escalations (
+            reference_id TEXT PRIMARY KEY,
+            case_id TEXT NOT NULL
+        )""")
         db.execute("""CREATE TABLE IF NOT EXISTS simulated_refunds (
             order_id TEXT PRIMARY KEY,
             amount_cents INTEGER NOT NULL

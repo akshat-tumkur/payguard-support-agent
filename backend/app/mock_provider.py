@@ -1,5 +1,6 @@
 """Fake payment data for local demos. This module has no network or payment SDK."""
 
+import json
 from sqlite3 import Connection
 
 from app.schemas import ActionType, ProposedAction, SubscriptionPlan
@@ -38,16 +39,42 @@ def run_read_only(db: Connection, action_type: str, customer_id: str, reference_
             "SELECT plan FROM simulated_subscription_plans WHERE customer_id = ?", (customer_id,)
         ).fetchone()
         return {**subscription, "plan": row["plan"] if row else subscription["plan"]}
+    if action_type in {"checkout_status", "payment_status"}:
+        if customer_id != "demo-customer":
+            return {"status": "not_found"}
+        if reference_id == "fixture":
+            return {"status": "paid" if action_type == "checkout_status" else "captured", "amount_paise": 2500}
+        event = db.execute(
+            "SELECT details_json FROM audit_events WHERE case_id = ? AND event_type = 'mock_checkout_result'",
+            (reference_id,),
+        ).fetchone()
+        result = json.loads(event["details_json"]).get("result", {}) if event else {}
+        if result.get("status") != "simulated_checkout_ready":
+            return {"status": "not_found"}
+        return {"status": "created" if action_type == "checkout_status" else "awaiting_payment", "amount_paise": 2500}
     if action_type == "dispute_status":
         dispute = DISPUTES.get(reference_id or "")
         if dispute is None or dispute[0] != customer_id:
             return {"status": "not_found"}
-        return dispute[1]
+        escalation = db.execute(
+            "SELECT 1 FROM simulated_dispute_escalations WHERE reference_id = ?", (reference_id,),
+        ).fetchone()
+        return {**dispute[1], "status": "escalated" if escalation else dispute[1]["status"]}
     raise ValueError("Only read-only actions can run without approval.")
 
 
-def execute_approved_action(db: Connection, action: ProposedAction, *, retry: bool) -> tuple[str, dict]:
+def execute_approved_action(db: Connection, action: ProposedAction, *, case_id: str, retry: bool) -> tuple[str, dict]:
     """Execute a policy checked action inside the caller's SQLite transaction."""
+    if action.action_type == ActionType.CHECKOUT_CREATE:
+        return "mock_checkout_result", {"status": "simulated_checkout_ready", "checkout_case": case_id, "amount_paise": 2500}
+    if action.action_type == ActionType.DISPUTE_ESCALATE:
+        status = run_read_only(db, "dispute_status", action.customer_id, action.reference_id)["status"]
+        if status == "escalated":
+            return "mock_dispute_result", {"status": "already_escalated"}
+        if status != "under_review":
+            return "mock_dispute_result", {"status": "rejected", "reason": "No eligible demo dispute."}
+        db.execute("INSERT INTO simulated_dispute_escalations VALUES (?, ?)", (action.reference_id, case_id))
+        return "mock_dispute_result", {"status": "simulated_dispute_escalated", "reference_id": action.reference_id}
     if action.action_type == ActionType.SUBSCRIPTION_CHANGE and action.target_plan is not None:
         return "mock_subscription_change_result", change_subscription(db, action.customer_id, action.target_plan)
     if action.action_type == ActionType.REFUND and action.reference_id is not None and action.amount_cents is not None:

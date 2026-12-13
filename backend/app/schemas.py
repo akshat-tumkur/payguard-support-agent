@@ -17,6 +17,7 @@ class ActionType(str, Enum):
     SUBSCRIPTION_STATUS = "subscription_status"
     SUBSCRIPTION_CHANGE = "subscription_change"
     DISPUTE_STATUS = "dispute_status"
+    DISPUTE_ESCALATE = "dispute_escalate"
     REFUND = "refund"
 
 
