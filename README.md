@@ -158,4 +158,6 @@ Run these actions as the default demo customer:
 2. **Change plan**, then **Approve**, to apply the test Pro plan. The app checks the current plan before attempting an update.
 3. **Refund test payment**, then **Approve**, to refund the captured ₹25 fixture. The refund request uses Razorpay's idempotency header so retrying the same case reuses the same key.
 
+To load a downloaded test key CSV locally and verify all three actions after the test checkouts, run `python razorpay_demo.py --keys-csv PATH_TO_CSV --verify` from `backend`. This verifies the Starter lookup, approves the plan change and submits the test refund, then exits. Keep the CSV outside your Git repository.
+
 If you already have sandbox fixtures, run Uvicorn with `PAYGUARD_PROVIDER=razorpay_sandbox`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_TEST_SUBSCRIPTION`, `RAZORPAY_TEST_PAYMENT`, `RAZORPAY_TEST_STARTER_PLAN`, and `RAZORPAY_TEST_PRO_PLAN` set locally. Use a single authenticated or active card subscription and a separate captured INR payment. The public demo uses mock mode.
