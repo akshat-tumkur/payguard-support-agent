@@ -161,3 +161,13 @@ Run these actions as the default demo customer:
 To load a downloaded test key CSV locally and verify all three actions after the test checkouts, run `python razorpay_demo.py --keys-csv PATH_TO_CSV --verify` from `backend`. This verifies the Starter lookup, approves the plan change and submits the test refund, then exits. Keep the CSV outside your Git repository.
 
 If you already have sandbox fixtures, run Uvicorn with `PAYGUARD_PROVIDER=razorpay_sandbox`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_TEST_SUBSCRIPTION`, `RAZORPAY_TEST_PAYMENT`, `RAZORPAY_TEST_STARTER_PLAN`, and `RAZORPAY_TEST_PRO_PLAN` set locally. Use a single authenticated or active card subscription and a separate captured INR payment. The public demo uses mock mode.
+
+### Checkout-only Razorpay accounts
+
+Use `PAYGUARD_PROVIDER=razorpay_checkout` on a private instance with `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` set to Test Mode credentials. The optional `RAZORPAY_TEST_PAYMENT_LINK` is an existing paid ₹25 test link. This profile uses Payment Links and Payments, so it does not depend on Razorpay Plans or Subscriptions access.
+
+- **Create test checkout for ₹25** opens a case for approval. Approval creates a test-only Payment Link with a unique reference derived from the case ID. Payguard checks that reference for an existing link before retrying creation.
+- **Check checkout status for CASE_ID** retrieves the link created by that approval. Use `fixture` in place of the case ID to inspect the configured test link.
+- **Check payment status for CASE_ID** fetches the payment associated with the paid link. The `fixture` alias works here too.
+
+Run `python verify_razorpay_checkout.py` from `backend` with a paid fixture configured to verify the three application actions with real Razorpay Test Mode responses. The script creates a fresh checkout link and reads the payment from the separately configured paid test fixture.

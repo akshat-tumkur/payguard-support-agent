@@ -6,10 +6,14 @@ from pydantic import BaseModel, Field, StringConstraints
 
 ORDER_REFERENCE = re.compile(r"\border-[a-z0-9]+(?:-[a-z0-9]+)*\b")
 DISPUTE_REFERENCE = re.compile(r"\bcase-[a-z0-9]+(?:-[a-z0-9]+)*\b")
+CHECKOUT_REFERENCE = re.compile(r"\b(?:fixture|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\b")
 MAX_REFUND_CENTS = 100_000
 
 
 class ActionType(str, Enum):
+    CHECKOUT_CREATE = "checkout_create"
+    CHECKOUT_STATUS = "checkout_status"
+    PAYMENT_STATUS = "payment_status"
     SUBSCRIPTION_STATUS = "subscription_status"
     SUBSCRIPTION_CHANGE = "subscription_change"
     DISPUTE_STATUS = "dispute_status"

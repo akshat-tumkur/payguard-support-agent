@@ -11,7 +11,10 @@ from uuid import uuid4
 MOCK_DB = Path(os.getenv("PAYGUARD_DB_PATH") or Path(__file__).resolve().parent.parent / "agent.db")
 STRIPE_DB = Path(os.getenv("PAYGUARD_STRIPE_DB_PATH") or Path(__file__).resolve().parent.parent / "stripe-sandbox.db")
 RAZORPAY_DB = Path(os.getenv("PAYGUARD_RAZORPAY_DB_PATH") or Path(__file__).resolve().parent.parent / "razorpay-sandbox.db")
-DB_PATH = {"stripe_sandbox": STRIPE_DB, "razorpay_sandbox": RAZORPAY_DB}.get(os.getenv("PAYGUARD_PROVIDER"), MOCK_DB)
+CHECKOUT_DB = Path(os.getenv("PAYGUARD_CHECKOUT_DB_PATH") or Path(__file__).resolve().parent.parent / "razorpay-checkout.db")
+DB_PATH = {
+    "stripe_sandbox": STRIPE_DB, "razorpay_sandbox": RAZORPAY_DB, "razorpay_checkout": CHECKOUT_DB,
+}.get(os.getenv("PAYGUARD_PROVIDER"), MOCK_DB)
 
 REQUEST_DB: ContextVar[Path | None] = ContextVar("request_db", default=None)
 

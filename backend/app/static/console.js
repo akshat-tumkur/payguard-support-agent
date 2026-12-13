@@ -201,6 +201,15 @@ run("queue-status", async () => {
     moneySymbol = "₹";
     example.dataset.message = "Refund ₹25 for order-demo-01";
     example.textContent = "Refund test payment";
+  } else if (mode === "razorpay_checkout") {
+    moneySymbol = "₹";
+    const presets = document.querySelectorAll("[data-message]");
+    presets[0].dataset.message = "Create test checkout for ₹25";
+    presets[0].textContent = "Create test checkout";
+    presets[1].dataset.message = "Check checkout status for fixture";
+    presets[1].textContent = "Check checkout status";
+    example.dataset.message = "Check payment status for fixture";
+    example.textContent = "Check payment status";
   } else if (mode === "stripe_sandbox") {
     example.dataset.message = "Refund $25 for order-demo-01";
     example.textContent = "Refund test payment";

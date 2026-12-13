@@ -7,8 +7,10 @@ from uuid import uuid4
 from app import audit, llm_planner, mock_provider
 from app.stripe_sandbox import SandboxRejected, StripeSandbox
 from app.razorpay_sandbox import RazorpaySandbox
+from app.razorpay_checkout import RazorpayCheckout
 from app.policy import check_action
 from app.schemas import (
+    CHECKOUT_REFERENCE,
     DISPUTE_REFERENCE,
     MAX_REFUND_CENTS,
     ORDER_REFERENCE,
@@ -28,6 +30,18 @@ def refund_amount_cents(text: str) -> int | None:
         return None
     cents = int(Decimal(matches[0]) * 100)
     return cents if 1 <= cents <= MAX_REFUND_CENTS else None
+
+
+def checkout_intent(text: str) -> ActionType | None:
+    if re.fullmatch(r"create (?:a )?(?:razorpay )?test checkout for ₹\s*25(?:\.00)?", text.strip()):
+        return ActionType.CHECKOUT_CREATE
+    for pattern, action_type in (
+        ("check checkout status for ", ActionType.CHECKOUT_STATUS),
+        ("check payment status for ", ActionType.PAYMENT_STATUS),
+    ):
+        if text.startswith(pattern) and CHECKOUT_REFERENCE.fullmatch(text.removeprefix(pattern).strip()):
+            return action_type
+    return None
 
 
 def rules_intent(text: str) -> ActionType | None:
@@ -62,6 +76,10 @@ def propose_action(request: SupportMessage, intent: ActionType) -> ProposedActio
         references = pattern.findall(text)
         if len(references) == 1:
             action["reference_id"] = references[0]
+    if intent == ActionType.CHECKOUT_CREATE:
+        action["amount_cents"] = 2500
+    if intent in {ActionType.CHECKOUT_STATUS, ActionType.PAYMENT_STATUS}:
+        action["reference_id"] = CHECKOUT_REFERENCE.search(text).group()
     if intent == ActionType.REFUND:
         if provider_mode() == "razorpay_sandbox":
             text = text.replace("₹", "$") if "$" not in text else ""
@@ -78,6 +96,7 @@ def provider_mode() -> str:
 SANDBOXES = {
     "stripe_sandbox": ("stripe", "Stripe sandbox", StripeSandbox),
     "razorpay_sandbox": ("razorpay", "Razorpay Test Mode", RazorpaySandbox),
+    "razorpay_checkout": ("razorpay_checkout", "Razorpay Test Mode", RazorpayCheckout),
 }
 
 
@@ -86,7 +105,10 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
     audit.record(case_id, "message_received", {"customer_id": request.customer_id, "message": request.message})
     planner = "rules" if audit.REQUEST_DB.get() else os.getenv("PAYGUARD_PLANNER", "rules")
     try:
-        if planner == "gemini":
+        if provider_mode() == "razorpay_checkout":
+            planner = "checkout_rules"
+            intent = checkout_intent(request.message.lower())
+        elif planner == "gemini":
             intent = llm_planner.classify_intent(request.message)
         elif planner == "rules":
             intent = rules_intent(request.message.lower())
@@ -106,7 +128,11 @@ def handle_message(request: SupportMessage, case_id: str | None = None) -> Suppo
         return SupportResponse(
             case_id=case_id,
             status="needs_clarification",
-            message="Ask about a subscription or dispute, request a subscription change, or request a refund. Please choose one action.",
+            message=(
+                "Use Create test checkout for ₹25, or Check checkout/payment status for a case ID or fixture."
+                if provider_mode() == "razorpay_checkout" else
+                "Ask about a subscription or dispute, request a subscription change, or request a refund. Please choose one action."
+            ),
         )
 
     action = propose_action(request, intent)
@@ -199,7 +225,7 @@ def review_action(case_id: str, reviewer: str, decision_note: str, *, approved: 
             succeeded = result["status"] in {
                 "simulated_subscription_change_complete", "already_on_plan", "simulated_refund_complete",
                 "stripe_subscription_updated", "stripe_refund_submitted",
-                "razorpay_subscription_updated", "razorpay_refund_submitted",
+                "razorpay_subscription_updated", "razorpay_refund_submitted", "razorpay_checkout_ready",
             }
             response = {"status": "approved" if succeeded else "rejected", "result": result}
             audit.insert_event(db, case_id, "human_approval_recorded", review_details)
