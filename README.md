@@ -171,3 +171,13 @@ Use `PAYGUARD_PROVIDER=razorpay_checkout` on a private instance with `RAZORPAY_K
 - **Check payment status for CASE_ID** fetches the payment associated with the paid link. The `fixture` alias works here too.
 
 Run `python verify_razorpay_checkout.py` from `backend` with a paid fixture configured to verify the three application actions with real Razorpay Test Mode responses. The script creates a fresh checkout link and reads the payment from the separately configured paid test fixture.
+
+#### Verified Razorpay results — December 13, 2026
+
+| Live Test Mode action through Payguard | Observed result |
+| --- | --- |
+| Create checkout after reviewer approval | Razorpay created a new ₹25 link. Repeating the approval returned the saved result. |
+| Fetch checkout status | Razorpay returned the same link with status `created`. |
+| Fetch payment status | Razorpay returned the captured ₹25 payment associated with the separately configured paid test link. |
+
+The private run passed **3 out of 3 checkout actions**. The single mutating action entered the approval queue, completed after approval, and produced a stored audit event. The public demo uses simulated operations. The separate Razorpay subscription profile and refund path have stubbed checks; this account returned HTTP 401 for Plans and Subscriptions and HTTP 400 for refund creation.
