@@ -9,8 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import audit
-from app.agent import handle_message, provider_mode, review_action
-from app.stripe_sandbox import StripeSandbox
+from app.agent import SANDBOXES, handle_message, provider_mode, review_action
 from app.public_demo import isolate_demo
 from app.schemas import ApprovalRequest, RejectionRequest, ReviewCase, SupportMessage, SupportResponse
 
@@ -19,8 +18,8 @@ from app.schemas import ApprovalRequest, RejectionRequest, ReviewCase, SupportMe
 async def lifespan(_: FastAPI):
     if os.getenv("PAYGUARD_PUBLIC_DEMO") != "1":
         mode = provider_mode()
-        if mode == "stripe_sandbox":
-            StripeSandbox.from_env()
+        if mode in SANDBOXES:
+            SANDBOXES[mode][2].from_env()
         elif mode != "mock_only":
             raise RuntimeError("Unknown PAYGUARD_PROVIDER.")
         audit.initialize()

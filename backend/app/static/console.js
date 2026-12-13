@@ -2,6 +2,7 @@ const byId = (id) => document.getElementById(id);
 const support = byId("support");
 const review = byId("review");
 let selectedId = null;
+let moneySymbol = "$";
 let busy = false;
 let retry = null;
 
@@ -45,7 +46,7 @@ function actionFacts(action) {
     ["Action", describe(action.action_type)],
     ["Customer", action.customer_id],
     ["Reference", action.reference_id],
-    ["Amount", action.amount_cents == null ? null : `$${(action.amount_cents / 100).toFixed(2)}`],
+    ["Amount", action.amount_cents == null ? null : `${moneySymbol}${(action.amount_cents / 100).toFixed(2)}`],
     ["Target plan", action.target_plan],
   ];
 }
@@ -193,4 +194,16 @@ byId("refresh").addEventListener("click", () => run("queue-status", async () => 
   await loadQueue();
   if (selectedId) await selectCase(selectedId);
 }));
-run("queue-status", loadQueue);
+run("queue-status", async () => {
+  const { mode } = await api("/health");
+  const example = byId("refund-example");
+  if (mode === "razorpay_sandbox") {
+    moneySymbol = "₹";
+    example.dataset.message = "Refund ₹25 for order-demo-01";
+    example.textContent = "Refund test payment";
+  } else if (mode === "stripe_sandbox") {
+    example.dataset.message = "Refund $25 for order-demo-01";
+    example.textContent = "Refund test payment";
+  }
+  await loadQueue();
+});

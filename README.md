@@ -147,3 +147,15 @@ Use a local shell for the secret. The app refuses live keys at startup, checks S
 3. Submit **Refund $25 for order-demo-01** for a $25 fixture, or substitute the fixture's full captured amount. Approve the case and confirm the refund status in Stripe. Use a fresh sandbox charge for a new refund demonstration.
 
 The contract checks run through FastAPI with stubbed Stripe HTTP responses. From `backend`, run `python test_stripe_sandbox.py` after installing `requirements-dev.txt`. Live sandbox verification requires your account and fixture objects. Stripe mode covers these three actions. Dispute status remains available in the mock demo.
+
+## Razorpay Test Mode
+
+From `backend`, run `python razorpay_demo.py`. Enter the `rzp_test_` key ID and its secret in the hidden prompts. The script uses Test Mode credentials to create two INR plans, a subscription, and a separate ₹25 Payment Link, then prints two test checkout URLs. Use Razorpay's [subscription test card instructions](https://razorpay.com/docs/payments/subscriptions/test/) to authorise the subscription by **Card**. Complete the separate payment using [test payment details](https://razorpay.com/docs/payments/payments/test-card-details/). After both succeed, return to the terminal and press Enter. The script starts the console on localhost using its own scenario database.
+
+Run these actions as the default demo customer:
+
+1. **Check plan** to fetch the subscription.
+2. **Change plan**, then **Approve**, to apply the test Pro plan. The app checks the current plan before attempting an update.
+3. **Refund test payment**, then **Approve**, to refund the captured ₹25 fixture. The refund request uses Razorpay's idempotency header so retrying the same case reuses the same key.
+
+If you already have sandbox fixtures, run Uvicorn with `PAYGUARD_PROVIDER=razorpay_sandbox`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_TEST_SUBSCRIPTION`, `RAZORPAY_TEST_PAYMENT`, `RAZORPAY_TEST_STARTER_PLAN`, and `RAZORPAY_TEST_PRO_PLAN` set locally. Use a single authenticated or active card subscription and a separate captured INR payment. The public demo uses mock mode.
